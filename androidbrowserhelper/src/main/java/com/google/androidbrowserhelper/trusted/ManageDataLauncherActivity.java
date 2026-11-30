@@ -356,8 +356,8 @@ public class ManageDataLauncherActivity extends Activity {
         int shortcutIconId = context.getResources().getIdentifier(
                 OVERRIDE_IC_SITE_SETTINGS_ID, "drawable", context.getPackageName());
         return new ShortcutInfo.Builder(context, SITE_SETTINGS_SHORTCUT_ID)
-                .setShortLabel("Site Settings")
-                .setLongLabel("Manage website notifications, permissions, etc.")
+                .setShortLabel(context.getString(R.string.site_settings_shortcut_short_label))
+                .setLongLabel(context.getString(R.string.site_settings_shortcut_long_label))
                 .setIcon(Icon.createWithResource(context,
                         shortcutIconId != 0 ? shortcutIconId : R.drawable.ic_site_settings))
                 .setIntent(siteSettingsIntent)

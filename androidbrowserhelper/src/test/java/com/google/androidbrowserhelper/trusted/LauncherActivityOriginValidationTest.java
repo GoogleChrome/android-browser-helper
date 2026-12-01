@@ -799,6 +799,8 @@ public class LauncherActivityOriginValidationTest {
         TwaSharedPreferencesManager prefs = new TwaSharedPreferencesManager(mContext);
         prefs.writeLastLaunchedProviderPackageName("com.android.chrome");
         registerCustomTabsService("com.android.chrome", false);
+        mShadowPackageManager.addOrUpdateActivity(
+                createActivityInfo(ManageDataLauncherActivity.class));
 
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(DEFAULT_URL))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

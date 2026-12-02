@@ -18,7 +18,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
 
-import androidx.core.content.ContextCompat;
+import androidx.annotation.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -66,7 +66,8 @@ public class PrefUtils {
      * showing the permission dialog again.
      */
     public static boolean isNotificationPermissionDenied(Context context) {
-        return getNotificationPermissionDeniedFile(context).exists();
+        File file = getNotificationPermissionDeniedFile(context);
+        return file != null && file.exists();
     }
 
     /**
@@ -75,21 +76,24 @@ public class PrefUtils {
      */
     public static void setNotificationPermissionDenied(Context context, boolean denied) {
         File file = getNotificationPermissionDeniedFile(context);
+        if (file == null) return;
         try {
             if (denied) {
                 file.createNewFile();
-            } else {
-                file.delete();
+            } else if (file.exists() && !file.delete()) {
+                Log.w(TAG, "Could not clear the notification permission denial.");
             }
         } catch (IOException e) {
-            Log.w(TAG, "Could not record the notification permission state.", e);
+            Log.w(TAG, "Could not record the notification permission denial.", e);
         }
     }
 
     // Android resets the permission on reinstall but restores backed up files, so this marker
     // lives where backups never reach.
+    @Nullable
     private static File getNotificationPermissionDeniedFile(Context context) {
-        return new File(ContextCompat.getNoBackupFilesDir(context),
-                NOTIFICATION_PERMISSION_DENIED_FILE_NAME);
+        File dir = context.getApplicationContext().getNoBackupFilesDir();
+        if (dir == null) return null;
+        return new File(dir, NOTIFICATION_PERMISSION_DENIED_FILE_NAME);
     }
 }

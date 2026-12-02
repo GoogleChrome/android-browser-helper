@@ -15,6 +15,7 @@
 package com.google.androidbrowserhelper.trusted;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -92,5 +93,12 @@ public class NotificationDelegationExtraCommandHandlerTest {
         shadowOf(notificationManager).setNotificationsEnabled(true);
 
         assertEquals(PermissionStatus.ALLOW, checkPermission());
+        assertFalse(PrefUtils.isNotificationPermissionDenied(mContext));
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.S_V2})
+    public void checkPermission_blocksBelowT() {
+        assertEquals(PermissionStatus.BLOCK, checkPermission());
     }
 }

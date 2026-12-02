@@ -48,7 +48,6 @@ public class NotificationPermissionRequestActivity extends Activity {
 
     private String mChannelName;
     private Messenger mMessenger;
-    private boolean mShouldShowRationaleBefore;
 
     /**
      * Creates a {@link PendingIntent} for launching this activity to request the notification permission. It is mutable
@@ -74,14 +73,15 @@ public class NotificationPermissionRequestActivity extends Activity {
             return;
         }
 
+        // A recreated activity still receives the result of the request its predecessor made.
+        if (savedInstanceState != null) return;
+
         // When running on T or greater, with the app targeting less than T, creating a channel for the first time will
         // trigger the permission dialog.
         if (Build.VERSION.SDK_INT >= VERSION_T && getApplicationContext().getApplicationInfo().targetSdkVersion < VERSION_T) {
             NotificationUtils.createNotificationChannel(this, mChannelName);
         }
 
-        mShouldShowRationaleBefore =
-                ActivityCompat.shouldShowRequestPermissionRationale(this, PERMISSION_POST_NOTIFICATIONS);
         ActivityCompat.requestPermissions(this, new String[]{PERMISSION_POST_NOTIFICATIONS}, 0);
     }
 
@@ -102,7 +102,7 @@ public class NotificationPermissionRequestActivity extends Activity {
             enabled = NotificationUtils.areNotificationsEnabled(this, mChannelName);
         }
 
-        @PermissionStatus int status = getPermissionStatus(enabled);
+        @PermissionStatus int status = getPermissionStatus(enabled, permissions.length == 0);
         PrefUtils.setNotificationPermissionDenied(this, status == PermissionStatus.BLOCK);
         sendPermissionMessage(mMessenger, status);
         finish();
@@ -113,19 +113,20 @@ public class NotificationPermissionRequestActivity extends Activity {
      * {@link PermissionStatus#ASK}, so a denial that Android would still ask about again must not
      * be reported as {@link PermissionStatus#BLOCK}.
      */
-    private @PermissionStatus int getPermissionStatus(boolean enabled) {
+    private @PermissionStatus int getPermissionStatus(boolean enabled, boolean interrupted) {
         if (enabled) return PermissionStatus.ALLOW;
-
-        boolean shouldShowRationaleAfter =
-                ActivityCompat.shouldShowRequestPermissionRationale(this, PERMISSION_POST_NOTIFICATIONS);
-        // Android shows the dialog again while it suggests a rationale.
-        if (shouldShowRationaleAfter) return PermissionStatus.ASK;
-        // The suggestion ends when the user denies a second time, so the dialog will not show again.
-        if (mShouldShowRationaleBefore) return PermissionStatus.BLOCK;
-        // Neither before nor after means the user dismissed the first dialog without choosing, or
-        // the dialog did not show because of an earlier denial.
-        return PrefUtils.isNotificationPermissionDenied(this)
-                ? PermissionStatus.BLOCK : PermissionStatus.ASK;
+        // Below T, or when targeting below it, no runtime dialog follows that a later request
+        // could bring back.
+        if (Build.VERSION.SDK_INT < VERSION_T
+                || getApplicationInfo().targetSdkVersion < VERSION_T) {
+            return PermissionStatus.BLOCK;
+        }
+        if (interrupted) return PermissionStatus.ASK;
+        // Android suggests a rationale only between the first and the second denial. Without one,
+        // the dialog will not show again, or never showed because of an earlier denial or a
+        // missing manifest entry, so reporting ASK would loop without a dialog.
+        return ActivityCompat.shouldShowRequestPermissionRationale(
+                this, PERMISSION_POST_NOTIFICATIONS) ? PermissionStatus.ASK : PermissionStatus.BLOCK;
     }
 
     /**

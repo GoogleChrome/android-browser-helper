@@ -157,6 +157,10 @@ public class PlayBillingWrapper implements BillingWrapper {
             builder.setObfuscatedAccountId(methodData.obfuscatedAccountId);
         }
 
+        if (methodData.obfuscatedProfileId != null) {
+            builder.setObfuscatedProfileId(methodData.obfuscatedProfileId);
+        }
+
         if (methodData.replacementMode != null) {
             subUpdateParamsBuilder.setSubscriptionReplacementMode(methodData.replacementMode);
         }

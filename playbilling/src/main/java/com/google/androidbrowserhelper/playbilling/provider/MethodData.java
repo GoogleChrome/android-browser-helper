@@ -77,15 +77,20 @@ public class MethodData {
     // Optional account identifier forwarded to Play Billing's setObfuscatedAccountId().
     @Nullable public final String obfuscatedAccountId;
 
+    // Optional profile identifier forwarded to Play Billing's setObfuscatedProfileId().
+    @Nullable public final String obfuscatedProfileId;
+
     private MethodData(String sku, boolean isPriceChangeConfirmation, @Nullable String oldSku,
                        @Nullable String purchaseToken, @Nullable Integer replacementMode,
-                       @Nullable String obfuscatedAccountId) {
+                       @Nullable String obfuscatedAccountId,
+                       @Nullable String obfuscatedProfileId) {
         this.sku = sku;
         this.isPriceChangeConfirmation = isPriceChangeConfirmation;
         this.oldSku = oldSku;
         this.purchaseToken = purchaseToken;
         this.replacementMode = replacementMode;
         this.obfuscatedAccountId = obfuscatedAccountId;
+        this.obfuscatedProfileId = obfuscatedProfileId;
     }
 
     @Nullable
@@ -110,6 +115,7 @@ public class MethodData {
         String oldSku = getString(dataObject, "oldSku");
         String purchaseToken = getString(dataObject, "purchaseToken");
         String obfuscatedAccountId = getString(dataObject, "obfuscatedAccountId");
+        String obfuscatedProfileId = getString(dataObject, "obfuscatedProfileId");
 
         Integer replacementMode = getReplacementMode(dataObject);
         if (replacementMode == null) {
@@ -120,7 +126,7 @@ public class MethodData {
         }
 
         return new MethodData(sku, isPriceChangeConfirmation, oldSku, purchaseToken, replacementMode,
-                obfuscatedAccountId);
+                obfuscatedAccountId, obfuscatedProfileId);
     }
 
     /**

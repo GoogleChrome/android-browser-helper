@@ -39,7 +39,7 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     static final String PROXY_PACKAGE_KEY = "PROXY_PACKAGE";
 
     // Limit enforced by Play Billing.
-    private static final int MAX_OBFUSCATED_ACCOUNT_ID_LENGTH = 64;
+    private static final int MAX_OBFUSCATED_ID_LENGTH = 64;
 
     private BillingWrapper mWrapper;
     private MethodData mMethodData;
@@ -86,11 +86,9 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
             return;
         }
 
-        String obfuscatedAccountId = mMethodData.obfuscatedAccountId;
-        if (obfuscatedAccountId != null
-                && obfuscatedAccountId.length() > MAX_OBFUSCATED_ACCOUNT_ID_LENGTH) {
-            fail("obfuscatedAccountId is limited to " + MAX_OBFUSCATED_ACCOUNT_ID_LENGTH +
-                    " characters.");
+        if (!validateObfuscatedId(mMethodData.obfuscatedAccountId, "obfuscatedAccountId")
+                || !validateObfuscatedId(
+                        mMethodData.obfuscatedProfileId, "obfuscatedProfileId")) {
             return;
         }
 
@@ -145,6 +143,14 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
         } else {
             fail("Purchase flow ended with result: " + result);
         }
+    }
+
+    private boolean validateObfuscatedId(@Nullable String id, String fieldName) {
+        if (id != null && id.length() > MAX_OBFUSCATED_ID_LENGTH) {
+            fail(fieldName + " is limited to " + MAX_OBFUSCATED_ID_LENGTH + " characters.");
+            return false;
+        }
+        return true;
     }
 
     private void fail(String reason) {

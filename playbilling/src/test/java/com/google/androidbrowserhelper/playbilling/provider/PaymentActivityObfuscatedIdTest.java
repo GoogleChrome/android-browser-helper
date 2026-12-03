@@ -42,6 +42,7 @@ import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -50,12 +51,13 @@ import static org.mockito.Mockito.verify;
 import static org.robolectric.Shadows.shadowOf;
 
 /**
- * Tests for the obfuscatedAccountId validation in {@link PaymentActivity}.
+ * Tests for {@code obfuscatedAccountId} and {@code obfuscatedProfileId} validation in
+ * {@link PaymentActivity}.
  */
 @RunWith(RobolectricTestRunner.class)
 @DoNotInstrument
 @Config(sdk = {Build.VERSION_CODES.O_MR1})
-public class PaymentActivityObfuscatedAccountIdTest {
+public class PaymentActivityObfuscatedIdTest {
     private static final String CALLER = "com.test.browser";
     private static final String PAYMENT_METHOD = "https://play.google.com/billing";
 
@@ -84,28 +86,77 @@ public class PaymentActivityObfuscatedAccountIdTest {
     public void noId_connectsToPlayBilling() {
         PaymentActivity activity = launchActivity("{ 'sku' = 'mySku' }");
 
+        assertConnectsToPlayBilling(activity);
+    }
+
+    @Test
+    public void obfuscatedAccountId_maxLength_connectsToPlayBilling() {
+        PaymentActivity activity =
+                launchActivity(methodDataWithIdOfLength("obfuscatedAccountId", 64));
+
+        assertConnectsToPlayBilling(activity);
+    }
+
+    @Test
+    public void obfuscatedAccountId_tooLong_fails() {
+        PaymentActivity activity =
+                launchActivity(methodDataWithIdOfLength("obfuscatedAccountId", 65));
+
+        assertFailsValidation(activity, "obfuscatedAccountId");
+    }
+
+    @Test
+    public void obfuscatedProfileId_maxLength_connectsToPlayBilling() {
+        PaymentActivity activity =
+                launchActivity(methodDataWithIdOfLength("obfuscatedProfileId", 64));
+
+        assertConnectsToPlayBilling(activity);
+    }
+
+    @Test
+    public void obfuscatedProfileId_tooLong_fails() {
+        PaymentActivity activity =
+                launchActivity(methodDataWithIdOfLength("obfuscatedProfileId", 65));
+
+        assertFailsValidation(activity, "obfuscatedProfileId");
+    }
+
+    @Test
+    public void bothIds_maxLength_connectsToPlayBilling() {
+        PaymentActivity activity = launchActivity(methodDataWithBothIds(64, 64));
+
+        assertConnectsToPlayBilling(activity);
+    }
+
+    @Test
+    public void validAccountIdAndTooLongProfileId_fails() {
+        PaymentActivity activity = launchActivity(methodDataWithBothIds(64, 65));
+
+        assertFailsValidation(activity, "obfuscatedProfileId");
+    }
+
+    @Test
+    public void tooLongAccountIdAndValidProfileId_fails() {
+        PaymentActivity activity = launchActivity(methodDataWithBothIds(65, 64));
+
+        assertFailsValidation(activity, "obfuscatedAccountId");
+    }
+
+    private void assertConnectsToPlayBilling(PaymentActivity activity) {
         assertFalse(activity.isFinishing());
         verify(mWrapper).connect(any());
     }
 
-    @Test
-    public void maxLength_connectsToPlayBilling() {
-        PaymentActivity activity = launchActivity(methodDataWithIdOfLength(64));
-
-        assertFalse(activity.isFinishing());
-        verify(mWrapper).connect(any());
-    }
-
-    @Test
-    public void tooLong_fails() {
-        PaymentActivity activity = launchActivity(methodDataWithIdOfLength(65));
-
+    private void assertFailsValidation(PaymentActivity activity, String expectedField) {
         assertTrue(activity.isFinishing());
         assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).getResultCode());
         verify(mWrapper, never()).connect(any());
 
-        String details = shadowOf(activity).getResultIntent().getStringExtra("details");
-        assertTrue(details.contains("obfuscatedAccountId"));
+        Intent resultIntent = shadowOf(activity).getResultIntent();
+        assertNotNull(resultIntent);
+        String details = resultIntent.getStringExtra("details");
+        assertNotNull(details);
+        assertTrue(details.contains(expectedField));
     }
 
     private static PaymentActivity launchActivity(String methodDataJson) {
@@ -123,9 +174,18 @@ public class PaymentActivityObfuscatedAccountIdTest {
         return controller.create().get();
     }
 
-    private static String methodDataWithIdOfLength(int length) {
+    private static String repeat(char ch, int length) {
         char[] chars = new char[length];
-        Arrays.fill(chars, 'a');
-        return "{ 'sku' = 'mySku', 'obfuscatedAccountId' = '" + new String(chars) + "' }";
+        Arrays.fill(chars, ch);
+        return new String(chars);
+    }
+
+    private static String methodDataWithIdOfLength(String fieldName, int length) {
+        return "{ 'sku' = 'mySku', '" + fieldName + "' = '" + repeat('a', length) + "' }";
+    }
+
+    private static String methodDataWithBothIds(int accountLen, int profileLen) {
+        return "{ 'sku' = 'mySku', 'obfuscatedAccountId' = '" + repeat('a', accountLen)
+                + "', 'obfuscatedProfileId' = '" + repeat('b', profileLen) + "' }";
     }
 }

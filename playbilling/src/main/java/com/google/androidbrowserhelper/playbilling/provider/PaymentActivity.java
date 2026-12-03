@@ -48,6 +48,11 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        if (savedInstanceState != null) {
+            fail("Activity recreated; not re-running the purchase flow.");
+            return;
+        }
+
         ComponentName component = getCallingActivity();
         if (component == null) {
             fail("Must be launched with startActivityForResult.");
@@ -105,10 +110,16 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     }
 
     public void onDisconnected() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         fail("BillingClient disconnected.");
     }
 
     public void onConnected() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         BillingResultMerger<ProductDetails> merger = new BillingResultMerger<>(this::onProductDetailsQueried);
 
         List<String> ids = Collections.singletonList(mMethodData.sku);
@@ -117,6 +128,9 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     }
 
     private void onProductDetailsQueried(BillingResult result, List<ProductDetails> productDetailsList) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         if (productDetailsList == null || productDetailsList.isEmpty()) {
             fail("Play Billing did not find product.");
             return;
@@ -136,6 +150,9 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
 
     @Override
     public void onPurchaseFlowComplete(BillingResult result, String purchaseToken) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
             setResultAndFinish(PaymentResult.paymentSuccess(purchaseToken));
         } else {

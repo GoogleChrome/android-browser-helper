@@ -36,7 +36,7 @@ Add this to your `AndroidManifest.xml`
       <activity
             android:name="com.google.androidbrowserhelper.playbilling.provider.PaymentActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:configChanges="keyboardHidden|keyboard|orientation|screenLayout|screenSize"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="true">
 
             <intent-filter>

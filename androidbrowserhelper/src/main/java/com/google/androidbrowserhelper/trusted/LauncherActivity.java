@@ -27,6 +27,7 @@ import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsCallback;
 import androidx.browser.customtabs.CustomTabsIntent;
@@ -122,6 +123,8 @@ public class LauncherActivity extends Activity {
 
     private boolean mBrowserWasLaunched;
 
+    private boolean mCountedAsAlive;
+
     @Nullable
     private PwaWrapperSplashScreenStrategy mSplashScreenStrategy;
 
@@ -140,12 +143,16 @@ public class LauncherActivity extends Activity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        if (restartInNewTask()) {
+            finish();
+            return;
+        }
+
         WindowCompat.enableEdgeToEdge(getWindow());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 
         mStartupUptimeMillis = SystemClock.uptimeMillis();
-        sLauncherActivitiesAlive++;
-        boolean twaAlreadyRunning = sLauncherActivitiesAlive > 1;
+        boolean twaAlreadyRunning = sLauncherActivitiesAlive > 0;
         boolean intentHasData = getIntent().getData() != null;
         boolean intentHasShareData = SharingUtils.isShareIntent(getIntent());
         if (twaAlreadyRunning && !intentHasData && !intentHasShareData) {
@@ -163,17 +170,15 @@ public class LauncherActivity extends Activity {
             return;
         }
 
-        if (restartInNewTask()) {
-            finish();
-            return;
-        }
-
         if (savedInstanceState != null && savedInstanceState.getBoolean(BROWSER_WAS_LAUNCHED_KEY)) {
             // This activity died in the background after launching Trusted Web Activity, then
             // the user closed the Trusted Web Activity and ended up here.
             finish();
             return;
         }
+
+        mCountedAsAlive = true;
+        sLauncherActivitiesAlive++;
 
         mMetadata = LauncherActivityMetadata.parse(this);
 
@@ -429,7 +434,10 @@ public class LauncherActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
 
-        sLauncherActivitiesAlive--;
+        if (mCountedAsAlive) {
+            mCountedAsAlive = false;
+            sLauncherActivitiesAlive--;
+        }
 
         if (mTwaLauncher != null) {
             mTwaLauncher.destroy();
@@ -721,9 +729,23 @@ public class LauncherActivity extends Activity {
         int flags = getIntent().getFlags();
         flags |= Intent.FLAG_ACTIVITY_NEW_TASK;
         flags &= ~Intent.FLAG_ACTIVITY_NEW_DOCUMENT;
+        // Leaving FLAG_ACTIVITY_SINGLE_TOP set while LauncherActivity is the top non-finishing
+        // activity in the focused task causes Android's ActivityStarter to deliver onNewIntent()
+        // to this finishing instance instead of starting a new task.
+        flags &= ~Intent.FLAG_ACTIVITY_SINGLE_TOP;
         newIntent.setFlags(flags);
 
         startActivity(newIntent);
         return true;
+    }
+
+    @VisibleForTesting
+    static void resetLauncherActivitiesAliveForTesting() {
+        sLauncherActivitiesAlive = 0;
+    }
+
+    @VisibleForTesting
+    static int getLauncherActivitiesAliveForTesting() {
+        return sLauncherActivitiesAlive;
     }
 }

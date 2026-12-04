@@ -276,11 +276,14 @@ public class TwaLauncher {
      * When TWA is already running in the current task, the url will be opened in existing TWA,
      * if the same instance TwaLauncher is used. If another instance of TwaLauncher is used,
      * the TWA will be reused only if the session ids match (see constructors).
+     * Uses a Custom Tabs fallback ({@link #CCT_FALLBACK_STRATEGY}) when no TWA provider is
+     * available or when launching the Trusted Web Activity fails.
      *
      * @param url Url to open.
      */
     public void launch(Uri url) {
-        launch(new TrustedWebActivityIntentBuilder(url), new QualityEnforcer(), null, null, null);
+        launch(new TrustedWebActivityIntentBuilder(url), new QualityEnforcer(), null, null,
+                CCT_FALLBACK_STRATEGY);
     }
 
 
@@ -295,13 +298,13 @@ public class TwaLauncher {
      * null if splash screen not needed.
      * @param completionCallback Callback triggered when the url has been opened.
      * @param fallbackStrategy Called when there is no TWA provider available or when launching
-     * the Trusted Web Activity fails.
+     * the Trusted Web Activity fails, or {@code null} to skip fallback.
      */
     public void launch(TrustedWebActivityIntentBuilder twaBuilder,
                        CustomTabsCallback customTabsCallback,
                        @Nullable SplashScreenStrategy splashScreenStrategy,
                        @Nullable Runnable completionCallback,
-                       FallbackStrategy fallbackStrategy) {
+                       @Nullable FallbackStrategy fallbackStrategy) {
         if (mDestroyed) {
             throw new IllegalStateException("TwaLauncher already destroyed");
         }
@@ -329,7 +332,9 @@ public class TwaLauncher {
             // must not retain delegation rights. Clear before launching, so revocation happens even if
             // the fallback throws.
             clearDelegationToken();
-            fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            if (fallbackStrategy != null) {
+                fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            }
         }
     }
 
@@ -383,7 +388,7 @@ public class TwaLauncher {
             CustomTabsCallback customTabsCallback,
             @Nullable SplashScreenStrategy splashScreenStrategy,
             @Nullable Runnable completionCallback,
-            FallbackStrategy fallbackStrategy) {
+            @Nullable FallbackStrategy fallbackStrategy) {
         if (splashScreenStrategy != null) {
             splashScreenStrategy.onTwaLaunchInitiated(mProviderPackage, twaBuilder);
         }
@@ -401,7 +406,9 @@ public class TwaLauncher {
             // Trusted Web Activity. We launch a fallback specially designed to provide the
             // best user experience.
             clearDelegationToken();
-            fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            if (fallbackStrategy != null) {
+                fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            }
         };
 
         if (mServiceConnection == null) {

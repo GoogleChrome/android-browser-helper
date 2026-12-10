@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">មិនអាចប្រើ​កម្មវិធីនេះ​បានទេ។</string>
   <string name="provider_unavailable_button_ok">យល់ព្រម</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">ការកំណត់គេហទំព័រ</string>
+  <string name="site_settings_shortcut_long_label">គ្រប់គ្រងការជូនដំណឹង ការអនុញ្ញាតគេហទំព័រ។ល។</string>
 </resources>

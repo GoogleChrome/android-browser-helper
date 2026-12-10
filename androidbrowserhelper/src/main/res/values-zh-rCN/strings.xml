@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">无法使用这款应用。</string>
   <string name="provider_unavailable_button_ok">知道了</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">网站设置</string>
+  <string name="site_settings_shortcut_long_label">管理网站通知、权限等</string>
 </resources>

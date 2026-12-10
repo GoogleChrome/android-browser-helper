@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Ova aplikacija je nedostupna.</string>
   <string name="provider_unavailable_button_ok">Potvrdi</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Podešavanja sajta</string>
+  <string name="site_settings_shortcut_long_label">Upravljajte obaveštenjima, dozvolama i drugim podešavanjima za veb-sajtove</string>
 </resources>

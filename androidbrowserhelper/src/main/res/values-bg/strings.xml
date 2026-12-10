@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Това приложение не е налице.</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Настройки за сайтовете</string>
+  <string name="site_settings_shortcut_long_label">Управление на известията, разрешенията и др. за уебсайтовете</string>
 </resources>

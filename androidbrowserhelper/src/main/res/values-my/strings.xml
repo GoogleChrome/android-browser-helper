@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ဤအက်ပ်ကို မရနိုင်ပါ။</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">ဝဘ်ဆိုက်ဆက်တင်များ</string>
+  <string name="site_settings_shortcut_long_label">ဝဘ်ဆိုက်အကြောင်းကြားချက်၊ ခွင့်ပြုချက် စသည်တို့ကို စီမံရန်</string>
 </resources>

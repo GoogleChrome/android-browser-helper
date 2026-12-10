@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ਇਹ ਐਪ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।</string>
   <string name="provider_unavailable_button_ok">ਠੀਕ ਹੈ</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">ਸਾਈਟ ਸੈਟਿੰਗਾਂ</string>
+  <string name="site_settings_shortcut_long_label">ਵੈੱਬਸਾਈਟ ਸੂਚਨਾਵਾਂ, ਇਜਾਜ਼ਤਾਂ ਆਦਿ ਦਾ ਪ੍ਰਬੰਧਨ ਕਰੋ।</string>
 </resources>

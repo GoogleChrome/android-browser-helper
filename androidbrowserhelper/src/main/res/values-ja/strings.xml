@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">このアプリは利用できません。</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">サイトの設定</string>
+  <string name="site_settings_shortcut_long_label">ウェブサイトの通知や権限などを管理します。</string>
 </resources>

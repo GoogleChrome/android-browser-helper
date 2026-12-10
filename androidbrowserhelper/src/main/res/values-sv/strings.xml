@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Den här appen är inte tillgänglig.</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Webbplatsinställningar</string>
+  <string name="site_settings_shortcut_long_label">Hantera aviseringar, behörigheter osv. för webbplatser</string>
 </resources>

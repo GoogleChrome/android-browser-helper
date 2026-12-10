@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">இந்த ஆப்ஸ் கிடைக்கவில்லை.</string>
   <string name="provider_unavailable_button_ok">சரி</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">தள அமைப்புகள்</string>
+  <string name="site_settings_shortcut_long_label">இணையதள அறிவிப்புகள், அனுமதிகள் போன்றவற்றை நிர்வகிக்கலாம்.</string>
 </resources>

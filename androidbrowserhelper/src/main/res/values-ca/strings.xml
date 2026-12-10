@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Aquesta aplicació no està disponible.</string>
   <string name="provider_unavailable_button_ok">D\'acord</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Configuració del lloc web</string>
+  <string name="site_settings_shortcut_long_label">Gestiona les notificacions, els permisos i altres elements del lloc web</string>
 </resources>

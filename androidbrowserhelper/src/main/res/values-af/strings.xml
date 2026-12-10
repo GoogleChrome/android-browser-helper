@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Hierdie app is onbeskikbaar.</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Werfinstellings</string>
+  <string name="site_settings_shortcut_long_label">Bestuur webwerfkennisgewings, -toestemmings, ens.</string>
 </resources>

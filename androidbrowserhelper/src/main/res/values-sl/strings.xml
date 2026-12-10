@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Ta aplikacija ni na voljo.</string>
   <string name="provider_unavailable_button_ok">V redu</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Nastavitve spletnega mesta</string>
+  <string name="site_settings_shortcut_long_label">Upravljanje obvestil, dovoljenj in drugega za spletna mesta</string>
 </resources>

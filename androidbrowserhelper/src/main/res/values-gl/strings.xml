@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Esta aplicación non está dispoñible.</string>
   <string name="provider_unavailable_button_ok">Aceptar</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Configuración do sitio</string>
+  <string name="site_settings_shortcut_long_label">Xestiona as notificacións, os permisos e outros axustes dos sitios web</string>
 </resources>

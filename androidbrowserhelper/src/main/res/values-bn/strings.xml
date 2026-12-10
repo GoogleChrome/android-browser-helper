@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">এই অ্যাপ উপলভ্য নেই।</string>
   <string name="provider_unavailable_button_ok">ঠিক আছে</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">সাইট সেটিংস</string>
+  <string name="site_settings_shortcut_long_label">ওয়েবসাইট সংক্রান্ত বিজ্ঞপ্তি, অনুমতি ইত্যাদি ম্যানেজ করুন।</string>
 </resources>

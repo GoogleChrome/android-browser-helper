@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Denne app er ikke tilgængelig.</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Indstillinger for website</string>
+  <string name="site_settings_shortcut_long_label">Administrer websitenotifikationer, tilladelser m.m.</string>
 </resources>

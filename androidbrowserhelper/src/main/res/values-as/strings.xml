@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">এই এপ্‌টো উপলব্ধ নহয়।</string>
   <string name="provider_unavailable_button_ok">ঠিক আছে</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">ছাইটৰ ছেটিং</string>
+  <string name="site_settings_shortcut_long_label">ৱেবছাইটৰ জাননী, অনুমতি আদি পৰিচালনা কৰক।</string>
 </resources>

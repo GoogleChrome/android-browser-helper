@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Այս հավելվածն անհասանելի է:</string>
   <string name="provider_unavailable_button_ok">Եղավ</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Կայքի կարգավորումներ</string>
+  <string name="site_settings_shortcut_long_label">Կառավարեք կայքերի ծանուցումները, թույլտվությունները և ավելին</string>
 </resources>

@@ -15,30 +15,19 @@
 package com.google.androidbrowserhelper.playbilling.provider;
 
 import android.app.Activity;
-import android.app.Application;
-import android.content.ComponentName;
 import android.content.Intent;
-import android.content.pm.PackageInfo;
-import android.content.pm.Signature;
 import android.os.Build;
-import android.os.Bundle;
-
-import com.google.androidbrowserhelper.trusted.SharedPreferencesTokenStore;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.internal.DoNotInstrument;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -58,28 +47,17 @@ import static org.robolectric.Shadows.shadowOf;
 @DoNotInstrument
 @Config(sdk = {Build.VERSION_CODES.O_MR1})
 public class PaymentActivityObfuscatedIdTest {
-    private static final String CALLER = "com.test.browser";
-    private static final String PAYMENT_METHOD = "https://play.google.com/billing";
-
     private final MockBillingWrapper mWrapper = mock(MockBillingWrapper.class);
 
     @Before
     public void setUp() {
-        Application context = RuntimeEnvironment.getApplication();
-
-        PackageInfo caller = new PackageInfo();
-        caller.packageName = CALLER;
-        caller.signatures = new Signature[]{new Signature("abcdef1234567890")};
-        shadowOf(context.getPackageManager()).installPackage(caller);
-        new SharedPreferencesTokenStore(context)
-                .setVerifiedProvider(CALLER, context.getPackageManager());
-
-        BillingWrapperFactory.setBillingWrapperForTesting(mWrapper);
+        PaymentActivityTestHelper.setUpVerifiedCaller(
+                RuntimeEnvironment.getApplication(), mWrapper);
     }
 
     @After
     public void tearDown() {
-        BillingWrapperFactory.setBillingWrapperForTesting(null);
+        PaymentActivityTestHelper.tearDown();
     }
 
     @Test
@@ -173,18 +151,7 @@ public class PaymentActivityObfuscatedIdTest {
     }
 
     private static PaymentActivity launchActivity(String methodDataJson) {
-        Bundle methodData = new Bundle();
-        methodData.putString(PAYMENT_METHOD, methodDataJson.replace('\'', '\"'));
-
-        Intent intent = new Intent();
-        intent.putStringArrayListExtra("methodNames",
-                new ArrayList<>(Collections.singletonList(PAYMENT_METHOD)));
-        intent.putExtra("methodData", methodData);
-
-        ActivityController<PaymentActivity> controller =
-                Robolectric.buildActivity(PaymentActivity.class, intent);
-        shadowOf(controller.get()).setCallingActivity(new ComponentName(CALLER, "Caller"));
-        return controller.create().get();
+        return PaymentActivityTestHelper.buildController(methodDataJson).create().get();
     }
 
     private static String repeat(char ch, int length) {

@@ -102,23 +102,36 @@ public class PaymentActivityObfuscatedIdTest {
         PaymentActivity activity =
                 launchActivity(methodDataWithIdOfLength("obfuscatedAccountId", 65));
 
-        assertFailsValidation(activity, "obfuscatedAccountId");
+        assertFailsValidation(activity, "obfuscatedAccountId is limited to 64 characters.");
     }
 
     @Test
-    public void obfuscatedProfileId_maxLength_connectsToPlayBilling() {
-        PaymentActivity activity =
-                launchActivity(methodDataWithIdOfLength("obfuscatedProfileId", 64));
+    public void obfuscatedProfileId_withoutAccountId_fails() {
+        PaymentActivity activity = launchActivity(
+                "{ 'sku' = 'mySku', 'obfuscatedProfileId' = 'profile123' }");
 
-        assertConnectsToPlayBilling(activity);
+        assertFailsValidation(activity,
+                "obfuscatedProfileId cannot be set without obfuscatedAccountId.");
     }
 
     @Test
-    public void obfuscatedProfileId_tooLong_fails() {
-        PaymentActivity activity =
-                launchActivity(methodDataWithIdOfLength("obfuscatedProfileId", 65));
+    public void obfuscatedProfileId_withEmptyAccountId_fails() {
+        PaymentActivity activity = launchActivity(
+                "{ 'sku' = 'mySku', 'obfuscatedAccountId' = '', "
+                        + "'obfuscatedProfileId' = 'profile123' }");
 
-        assertFailsValidation(activity, "obfuscatedProfileId");
+        assertFailsValidation(activity,
+                "obfuscatedProfileId cannot be set without obfuscatedAccountId.");
+    }
+
+    @Test
+    public void obfuscatedProfileId_withNullAccountId_fails() {
+        PaymentActivity activity = launchActivity(
+                "{ 'sku' = 'mySku', 'obfuscatedAccountId' = null, "
+                        + "'obfuscatedProfileId' = 'profile123' }");
+
+        assertFailsValidation(activity,
+                "obfuscatedProfileId cannot be set without obfuscatedAccountId.");
     }
 
     @Test
@@ -132,14 +145,14 @@ public class PaymentActivityObfuscatedIdTest {
     public void validAccountIdAndTooLongProfileId_fails() {
         PaymentActivity activity = launchActivity(methodDataWithBothIds(64, 65));
 
-        assertFailsValidation(activity, "obfuscatedProfileId");
+        assertFailsValidation(activity, "obfuscatedProfileId is limited to 64 characters.");
     }
 
     @Test
     public void tooLongAccountIdAndValidProfileId_fails() {
         PaymentActivity activity = launchActivity(methodDataWithBothIds(65, 64));
 
-        assertFailsValidation(activity, "obfuscatedAccountId");
+        assertFailsValidation(activity, "obfuscatedAccountId is limited to 64 characters.");
     }
 
     private void assertConnectsToPlayBilling(PaymentActivity activity) {
@@ -147,7 +160,7 @@ public class PaymentActivityObfuscatedIdTest {
         verify(mWrapper).connect(any());
     }
 
-    private void assertFailsValidation(PaymentActivity activity, String expectedField) {
+    private void assertFailsValidation(PaymentActivity activity, String expectedMessage) {
         assertTrue(activity.isFinishing());
         assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).getResultCode());
         verify(mWrapper, never()).connect(any());
@@ -156,7 +169,7 @@ public class PaymentActivityObfuscatedIdTest {
         assertNotNull(resultIntent);
         String details = resultIntent.getStringExtra("details");
         assertNotNull(details);
-        assertTrue(details.contains(expectedField));
+        assertTrue(details.contains(expectedMessage));
     }
 
     private static PaymentActivity launchActivity(String methodDataJson) {

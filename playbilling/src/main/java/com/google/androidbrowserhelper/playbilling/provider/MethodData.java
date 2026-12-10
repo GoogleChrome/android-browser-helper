@@ -78,6 +78,7 @@ public class MethodData {
     @Nullable public final String obfuscatedAccountId;
 
     // Optional profile identifier forwarded to Play Billing's setObfuscatedProfileId().
+    // Play Billing requires obfuscatedAccountId to also be set whenever this field is set.
     @Nullable public final String obfuscatedProfileId;
 
     private MethodData(String sku, boolean isPriceChangeConfirmation, @Nullable String oldSku,

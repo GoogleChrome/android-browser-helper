@@ -86,9 +86,7 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
             return;
         }
 
-        if (!validateObfuscatedId(mMethodData.obfuscatedAccountId, "obfuscatedAccountId")
-                || !validateObfuscatedId(
-                        mMethodData.obfuscatedProfileId, "obfuscatedProfileId")) {
+        if (!validateObfuscatedIds()) {
             return;
         }
 
@@ -143,6 +141,22 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
         } else {
             fail("Purchase flow ended with result: " + result);
         }
+    }
+
+    private boolean validateObfuscatedIds() {
+        if (!validateObfuscatedId(mMethodData.obfuscatedAccountId, "obfuscatedAccountId")) {
+            return false;
+        }
+        if (mMethodData.obfuscatedProfileId != null) {
+            if (mMethodData.obfuscatedAccountId == null) {
+                fail("obfuscatedProfileId cannot be set without obfuscatedAccountId.");
+                return false;
+            }
+            if (!validateObfuscatedId(mMethodData.obfuscatedProfileId, "obfuscatedProfileId")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean validateObfuscatedId(@Nullable String id, String fieldName) {

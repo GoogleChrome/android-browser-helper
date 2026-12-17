@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Aplikacija nije dostupna.</string>
   <string name="provider_unavailable_button_ok">U redu</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Postavke web-lokacija</string>
+  <string name="site_settings_shortcut_long_label">Upravljajte obavijestima, dopuštenjima i drugim postavkama web-lokacija</string>
 </resources>

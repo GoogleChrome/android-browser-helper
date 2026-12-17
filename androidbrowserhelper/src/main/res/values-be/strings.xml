@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Гэта праграма недаступная.</string>
   <string name="provider_unavailable_button_ok">ОК</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Налады сайта</string>
+  <string name="site_settings_shortcut_long_label">Кіраванне апавяшчэннямі, дазволамі і іншымі наладамі вэб-сайтаў</string>
 </resources>

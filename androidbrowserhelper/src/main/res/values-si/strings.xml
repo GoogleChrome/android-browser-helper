@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">මෙම යෙදුම නොතිබේ.</string>
   <string name="provider_unavailable_button_ok">හරි</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">වෙබ් අඩවි සැකසීම්</string>
+  <string name="site_settings_shortcut_long_label">වෙබ් අඩවි දැනුම්දීම්, අවසර ආදිය කළමනාකරණය කරන්න.</string>
 </resources>

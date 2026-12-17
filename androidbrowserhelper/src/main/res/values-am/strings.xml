@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ይህ መተግበሪያ አይገኝም።</string>
   <string name="provider_unavailable_button_ok">እሺ</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">የጣቢያ ቅንብሮች</string>
+  <string name="site_settings_shortcut_long_label">የድር ጣቢያ ማሳወቂያዎችን፣ ፈቃዶችን፣ ወዘተ ያስተዳድሩ።</string>
 </resources>

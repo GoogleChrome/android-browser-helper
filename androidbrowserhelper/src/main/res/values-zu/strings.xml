@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Le app ayitholakali.</string>
   <string name="provider_unavailable_button_ok">KULUNGILE</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Amasethingi esayithi</string>
+  <string name="site_settings_shortcut_long_label">Lawula izaziso zewebhusayithi, izimvume, njl.</string>
 </resources>

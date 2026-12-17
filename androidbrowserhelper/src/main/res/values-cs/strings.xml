@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Tato aplikace není k dispozici.</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Nastavení webu</string>
+  <string name="site_settings_shortcut_long_label">Spravovat oznámení, oprávnění apod. pro weby</string>
 </resources>

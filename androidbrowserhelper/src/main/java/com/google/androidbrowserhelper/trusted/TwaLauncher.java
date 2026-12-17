@@ -166,6 +166,12 @@ public class TwaLauncher {
 
     private final boolean mTokenMismatch;
 
+    @Nullable
+    private final SessionProvider mSessionProvider;
+
+    @Nullable
+    private SessionProvider.Callback mPendingSessionCallback;
+
     private boolean mDestroyed;
 
     private long mStartupUptimeMillis;
@@ -177,6 +183,33 @@ public class TwaLauncher {
                     TrustedWebActivityIntentBuilder twaBuilder,
                     @Nullable String providerPackage,
                     @Nullable Runnable completionCallback);
+    }
+
+    /** Acquires and retains a {@link CustomTabsSession} beyond {@link TwaLauncher#destroy()}. */
+    public interface SessionProvider {
+        interface Callback {
+            void onSessionCreated(@NonNull CustomTabsSession session);
+            void onSessionCreationFailed();
+        }
+
+        /**
+         * Acquires a session for {@code providerPackage} and {@code sessionId}, calling
+         * {@code callback} at most once on the main thread (sync or async).
+         *
+         * <p>The provider owns binding, unbinding, and any warmup or non-blocking validation for
+         * {@code launchUri}. Forward to {@code customTabsCallback} when non-null; reused sessions
+         * keep their initial callback, and {@link QualityEnforcer#extraCallbackWithResult} returns
+         * an empty {@link android.os.Bundle} rather than {@code null} for unknown callbacks.
+         */
+        void acquireSession(
+                @NonNull String providerPackage,
+                int sessionId,
+                @NonNull Uri launchUri,
+                @Nullable CustomTabsCallback customTabsCallback,
+                @NonNull Callback callback);
+
+        /** Drops any reference to {@code callback} when a pending request is canceled. */
+        default void cancel(@NonNull Callback callback) {}
     }
 
     /**
@@ -235,9 +268,27 @@ public class TwaLauncher {
     public TwaLauncher(Context context, @Nullable String providerPackage,
                        @Nullable Integer sessionId, TokenStore tokenStore,
                        @Nullable Token expectedToken) {
+        this(context, providerPackage, sessionId, tokenStore, expectedToken, null);
+    }
+
+    /**
+     * Creates a {@link TwaLauncher} targeting {@code providerPackage} (or an auto-selected browser
+     * when {@code null}), scoped to {@code sessionId} (or a default ID when {@code null}) and
+     * storing delegation tokens in {@code tokenStore}.
+     *
+     * <p>If {@code expectedToken} is non-null, the launch falls back unless {@code providerPackage}
+     * is non-null and matches it. If {@code sessionProvider} is non-null, it owns session creation
+     * and unbinding ({@link #destroy()} only cancels pending requests), and the returned session's
+     * package is verified against the chosen provider.
+     */
+    public TwaLauncher(Context context, @Nullable String providerPackage,
+                       @Nullable Integer sessionId, TokenStore tokenStore,
+                       @Nullable Token expectedToken,
+                       @Nullable SessionProvider sessionProvider) {
         mContext = context;
-        mSessionId = sessionId;
+        mSessionId = (sessionId != null) ? sessionId : DEFAULT_SESSION_ID;
         mTokenStore = tokenStore;
+        mSessionProvider = sessionProvider;
         if (providerPackage == null) {
             TwaProviderPicker.Action action =
                     TwaProviderPicker.pickProvider(context.getPackageManager());
@@ -276,11 +327,14 @@ public class TwaLauncher {
      * When TWA is already running in the current task, the url will be opened in existing TWA,
      * if the same instance TwaLauncher is used. If another instance of TwaLauncher is used,
      * the TWA will be reused only if the session ids match (see constructors).
+     * Uses a Custom Tabs fallback ({@link #CCT_FALLBACK_STRATEGY}) when no TWA provider is
+     * available or when launching the Trusted Web Activity fails.
      *
      * @param url Url to open.
      */
     public void launch(Uri url) {
-        launch(new TrustedWebActivityIntentBuilder(url), new QualityEnforcer(), null, null, null);
+        launch(new TrustedWebActivityIntentBuilder(url), new QualityEnforcer(), null, null,
+                CCT_FALLBACK_STRATEGY);
     }
 
 
@@ -295,13 +349,13 @@ public class TwaLauncher {
      * null if splash screen not needed.
      * @param completionCallback Callback triggered when the url has been opened.
      * @param fallbackStrategy Called when there is no TWA provider available or when launching
-     * the Trusted Web Activity fails.
+     * the Trusted Web Activity fails, or {@code null} to skip fallback.
      */
     public void launch(TrustedWebActivityIntentBuilder twaBuilder,
                        CustomTabsCallback customTabsCallback,
                        @Nullable SplashScreenStrategy splashScreenStrategy,
                        @Nullable Runnable completionCallback,
-                       FallbackStrategy fallbackStrategy) {
+                       @Nullable FallbackStrategy fallbackStrategy) {
         if (mDestroyed) {
             throw new IllegalStateException("TwaLauncher already destroyed");
         }
@@ -329,7 +383,9 @@ public class TwaLauncher {
             // must not retain delegation rights. Clear before launching, so revocation happens even if
             // the fallback throws.
             clearDelegationToken();
-            fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            if (fallbackStrategy != null) {
+                fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            }
         }
     }
 
@@ -383,7 +439,7 @@ public class TwaLauncher {
             CustomTabsCallback customTabsCallback,
             @Nullable SplashScreenStrategy splashScreenStrategy,
             @Nullable Runnable completionCallback,
-            FallbackStrategy fallbackStrategy) {
+            @Nullable FallbackStrategy fallbackStrategy) {
         if (splashScreenStrategy != null) {
             splashScreenStrategy.onTwaLaunchInitiated(mProviderPackage, twaBuilder);
         }
@@ -391,18 +447,76 @@ public class TwaLauncher {
         Runnable onSessionCreatedRunnable = () ->
                 launchWhenSessionEstablished(twaBuilder, splashScreenStrategy, completionCallback);
 
-        if (mSession != null) {
-            onSessionCreatedRunnable.run();
-            return;
-        }
-
         Runnable onSessionCreationFailedRunnable = () -> {
             // The provider has been unable to create a session for us, we can't launch a
             // Trusted Web Activity. We launch a fallback specially designed to provide the
             // best user experience.
             clearDelegationToken();
-            fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            if (fallbackStrategy != null) {
+                fallbackStrategy.launch(mContext, twaBuilder, mProviderPackage, completionCallback);
+            }
         };
+
+        if (mSessionProvider != null) {
+            if (mProviderPackage == null) {
+                onSessionCreationFailedRunnable.run();
+                return;
+            }
+            cancelPendingSessionRequest();
+            mSession = null;
+            SessionProvider.Callback providerCallback = new SessionProvider.Callback() {
+                @Override
+                public void onSessionCreated(@NonNull CustomTabsSession session) {
+                    if (mDestroyed || mContext == null || mPendingSessionCallback != this) {
+                        return;
+                    }
+                    mPendingSessionCallback = null;
+                    if (session == null) {
+                        onSessionCreationFailedRunnable.run();
+                        return;
+                    }
+                    String sessionPackage =
+                            new CustomTabsIntent.Builder(session).build().intent.getPackage();
+                    if (!mProviderPackage.equals(sessionPackage)) {
+                        Log.w(TAG, "SessionProvider returned a session for " + sessionPackage
+                                + ", expected " + mProviderPackage + ".");
+                        onSessionCreationFailedRunnable.run();
+                        return;
+                    }
+                    mSession = session;
+                    onSessionCreatedRunnable.run();
+                }
+
+                @Override
+                public void onSessionCreationFailed() {
+                    if (mDestroyed || mContext == null || mPendingSessionCallback != this) {
+                        return;
+                    }
+                    mPendingSessionCallback = null;
+                    onSessionCreationFailedRunnable.run();
+                }
+            };
+            mPendingSessionCallback = providerCallback;
+            try {
+                mSessionProvider.acquireSession(
+                        mProviderPackage, mSessionId, twaBuilder.getUri(), customTabsCallback,
+                        providerCallback);
+            } catch (RuntimeException e) {
+                if (mPendingSessionCallback == providerCallback) {
+                    mPendingSessionCallback = null;
+                    Log.w(TAG, e);
+                    onSessionCreationFailedRunnable.run();
+                } else {
+                    throw e;
+                }
+            }
+            return;
+        }
+
+        if (mSession != null) {
+            onSessionCreatedRunnable.run();
+            return;
+        }
 
         if (mServiceConnection == null) {
             mServiceConnection = new TwaCustomTabsServiceConnection(customTabsCallback);
@@ -475,12 +589,24 @@ public class TwaLauncher {
         if (mDestroyed) {
             return;
         }
+        mDestroyed = true;
         if (mServiceBound && mServiceConnection != null) {
             mContext.unbindService(mServiceConnection);
             mServiceBound = false;
         }
         mContext = null;
-        mDestroyed = true;
+        cancelPendingSessionRequest();
+    }
+
+    private void cancelPendingSessionRequest() {
+        if (mPendingSessionCallback == null) {
+            return;
+        }
+        SessionProvider.Callback callback = mPendingSessionCallback;
+        mPendingSessionCallback = null;
+        if (mSessionProvider != null) {
+            mSessionProvider.cancel(callback);
+        }
     }
 
     /**

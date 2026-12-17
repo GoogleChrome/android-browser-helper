@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">此應用程式不存在。</string>
   <string name="provider_unavailable_button_ok">確定</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">網站設定</string>
+  <string name="site_settings_shortcut_long_label">管理網站通知、權限等</string>
 </resources>

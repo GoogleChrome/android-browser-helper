@@ -57,7 +57,6 @@ import org.robolectric.annotation.internal.DoNotInstrument;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowPackageManager;
 
-import java.lang.reflect.Field;
 import java.util.List;
 
 /**
@@ -79,16 +78,14 @@ public class TwaLauncherTokenTest {
     private SharedPreferencesTokenStore mTokenStore;
 
     @Before
-    public void setUp() throws Exception {
+    public void setUp() {
         mContext = RuntimeEnvironment.application;
         mShadowPackageManager = shadowOf(mContext.getPackageManager());
         mTokenStore = new SharedPreferencesTokenStore(mContext);
         installPackage(BROWSER, BROWSER_SIGNATURE);
         installPackage(OTHER_BROWSER, OTHER_SIGNATURE);
 
-        Field activitiesAlive = LauncherActivity.class.getDeclaredField("sLauncherActivitiesAlive");
-        activitiesAlive.setAccessible(true);
-        activitiesAlive.setInt(null, 0);
+        LauncherActivity.resetLauncherActivitiesAliveForTesting();
     }
 
     @Test

@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Denne appen er utilgjengelig.</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Nettstedsinnstillinger</string>
+  <string name="site_settings_shortcut_long_label">Administrer nettstedsvarsler, tillatelser osv.</string>
 </resources>

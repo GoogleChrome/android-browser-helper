@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ಈ ಆ್ಯಪ್ ಲಭ್ಯವಿಲ್ಲ.</string>
   <string name="provider_unavailable_button_ok">ಸರಿ</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">ಸೈಟ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳು</string>
+  <string name="site_settings_shortcut_long_label">ವೆಬ್‌ಸೈಟ್ ನೋಟಿಫಿಕೇಶನ್‌ಗಳು, ಅನುಮತಿಗಳು ಇತ್ಯಾದಿಗಳನ್ನು ನಿರ್ವಹಿಸಿ.</string>
 </resources>

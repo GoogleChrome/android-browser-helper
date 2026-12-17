@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ეს აპი მიუწვდომელია.</string>
   <string name="provider_unavailable_button_ok">კარგი</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">საიტის პარამეტრები</string>
+  <string name="site_settings_shortcut_long_label">ვებსაიტის შეტყობინებების, ნებართვებისა და სხვა პარამეტრების მართვა</string>
 </resources>

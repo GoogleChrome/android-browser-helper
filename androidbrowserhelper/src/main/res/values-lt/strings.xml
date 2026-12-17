@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Ši programa nepasiekiama.</string>
   <string name="provider_unavailable_button_ok">Gerai</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Svetainės nustatymai</string>
+  <string name="site_settings_shortcut_long_label">Tvarkykite svetainių pranešimus, leidimus ir kt.</string>
 </resources>

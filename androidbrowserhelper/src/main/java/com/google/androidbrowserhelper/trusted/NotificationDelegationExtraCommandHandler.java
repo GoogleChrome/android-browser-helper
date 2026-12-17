@@ -16,6 +16,7 @@ package com.google.androidbrowserhelper.trusted;
 
 import android.app.PendingIntent;
 import android.content.Context;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
 import androidx.annotation.NonNull;
@@ -46,10 +47,13 @@ public class NotificationDelegationExtraCommandHandler implements ExtraCommandHa
                 if (TextUtils.isEmpty(channelName)) break;
 
                 boolean enabled = NotificationUtils.areNotificationsEnabled(context, channelName);
-                @PermissionStatus int status = enabled ? PermissionStatus.ALLOW : PermissionStatus.BLOCK;
-                if (status == PermissionStatus.BLOCK && !PrefUtils.hasRequestedNotificationPermission(context)) {
-                    status = PermissionStatus.ASK;
-                }
+                // An enabled permission can be revoked again, which must not bring back an old
+                // denial.
+                if (enabled) PrefUtils.setNotificationPermissionDenied(context, false);
+                @PermissionStatus int status = enabled ? PermissionStatus.ALLOW
+                        : Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                                || PrefUtils.isNotificationPermissionDenied(context)
+                        ? PermissionStatus.BLOCK : PermissionStatus.ASK;
                 commandResult.putInt(NotificationPermissionRequestActivity.KEY_PERMISSION_STATUS, status);
                 commandResult.putBoolean(EXTRA_COMMAND_SUCCESS, true);
                 break;

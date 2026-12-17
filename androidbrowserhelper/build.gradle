@@ -69,6 +69,7 @@ dependencies {
     implementation(platform(libs.kotlin.coroutines.bom))
 
     api libs.androidx.browser
+    api libs.androidx.activity
 
     implementation fileTree(dir: 'libs', include: ['*.jar'])
 

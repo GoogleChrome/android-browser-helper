@@ -62,6 +62,35 @@ public class PlayBillingWrapperTest {
         verify(params, never()).setObfuscatedAccountId(any());
     }
 
+    @Test
+    public void launchPaymentFlow_forwardsObfuscatedProfileId() {
+        BillingFlowParams.Builder params = launchPaymentFlow(
+                "{ 'sku' = 'mySku', 'obfuscatedProfileId' = 'obfuscatedProfileId123' }");
+
+        InOrder inOrder = inOrder(params);
+        inOrder.verify(params).setObfuscatedProfileId("obfuscatedProfileId123");
+        inOrder.verify(params).build();
+    }
+
+    @Test
+    public void launchPaymentFlow_omitsObfuscatedProfileId() {
+        BillingFlowParams.Builder params = launchPaymentFlow("{ 'sku' = 'mySku' }");
+
+        verify(params, never()).setObfuscatedProfileId(any());
+    }
+
+    @Test
+    public void launchPaymentFlow_forwardsBothObfuscatedIds() {
+        BillingFlowParams.Builder params = launchPaymentFlow(
+                "{ 'sku' = 'mySku', 'obfuscatedAccountId' = 'obfuscatedId123', "
+                        + "'obfuscatedProfileId' = 'obfuscatedProfileId123' }");
+
+        InOrder inOrder = inOrder(params);
+        inOrder.verify(params).setObfuscatedAccountId("obfuscatedId123");
+        inOrder.verify(params).setObfuscatedProfileId("obfuscatedProfileId123");
+        inOrder.verify(params).build();
+    }
+
     /**
      * Launches the payment flow against a mocked Play Billing and returns the builder used for
      * the flow params.

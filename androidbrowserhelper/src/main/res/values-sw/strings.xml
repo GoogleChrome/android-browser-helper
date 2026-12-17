@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Programu hii haipatikani.</string>
   <string name="provider_unavailable_button_ok">Sawa</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Mipangilio ya tovuti</string>
+  <string name="site_settings_shortcut_long_label">Dhibiti arifa, ruhusa za tovuti n.k.</string>
 </resources>

@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ఈ యాప్ అందుబాటులో లేదు.</string>
   <string name="provider_unavailable_button_ok">సరే</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">సైట్ సెట్టింగ్‌లు</string>
+  <string name="site_settings_shortcut_long_label">వెబ్‌సైట్ నోటిఫికేషన్‌లు, అనుమతులు, మొదలైన వాటిని మేనేజ్ చేయండి.</string>
 </resources>

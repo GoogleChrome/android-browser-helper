@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Αυτή η εφαρμογή δεν είναι διαθέσιμη.</string>
   <string name="provider_unavailable_button_ok">ΟΚ</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Ρυθμίσεις ιστοτόπου</string>
+  <string name="site_settings_shortcut_long_label">Διαχείριση ειδοποιήσεων, αδειών ιστοτόπων κ.λπ.</string>
 </resources>

@@ -39,7 +39,7 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     static final String PROXY_PACKAGE_KEY = "PROXY_PACKAGE";
 
     // Limit enforced by Play Billing.
-    private static final int MAX_OBFUSCATED_ACCOUNT_ID_LENGTH = 64;
+    private static final int MAX_OBFUSCATED_ID_LENGTH = 64;
 
     private BillingWrapper mWrapper;
     private MethodData mMethodData;
@@ -47,6 +47,11 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (savedInstanceState != null) {
+            fail("Activity recreated; not re-running the purchase flow.");
+            return;
+        }
 
         ComponentName component = getCallingActivity();
         if (component == null) {
@@ -86,11 +91,7 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
             return;
         }
 
-        String obfuscatedAccountId = mMethodData.obfuscatedAccountId;
-        if (obfuscatedAccountId != null
-                && obfuscatedAccountId.length() > MAX_OBFUSCATED_ACCOUNT_ID_LENGTH) {
-            fail("obfuscatedAccountId is limited to " + MAX_OBFUSCATED_ACCOUNT_ID_LENGTH +
-                    " characters.");
+        if (!validateObfuscatedIds()) {
             return;
         }
 
@@ -109,10 +110,16 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     }
 
     public void onDisconnected() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         fail("BillingClient disconnected.");
     }
 
     public void onConnected() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         BillingResultMerger<ProductDetails> merger = new BillingResultMerger<>(this::onProductDetailsQueried);
 
         List<String> ids = Collections.singletonList(mMethodData.sku);
@@ -121,6 +128,9 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     }
 
     private void onProductDetailsQueried(BillingResult result, List<ProductDetails> productDetailsList) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         if (productDetailsList == null || productDetailsList.isEmpty()) {
             fail("Play Billing did not find product.");
             return;
@@ -140,11 +150,38 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
 
     @Override
     public void onPurchaseFlowComplete(BillingResult result, String purchaseToken) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
             setResultAndFinish(PaymentResult.paymentSuccess(purchaseToken));
         } else {
             fail("Purchase flow ended with result: " + result);
         }
+    }
+
+    private boolean validateObfuscatedIds() {
+        if (!validateObfuscatedId(mMethodData.obfuscatedAccountId, "obfuscatedAccountId")) {
+            return false;
+        }
+        if (mMethodData.obfuscatedProfileId != null) {
+            if (mMethodData.obfuscatedAccountId == null) {
+                fail("obfuscatedProfileId cannot be set without obfuscatedAccountId.");
+                return false;
+            }
+            if (!validateObfuscatedId(mMethodData.obfuscatedProfileId, "obfuscatedProfileId")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean validateObfuscatedId(@Nullable String id, String fieldName) {
+        if (id != null && id.length() > MAX_OBFUSCATED_ID_LENGTH) {
+            fail(fieldName + " is limited to " + MAX_OBFUSCATED_ID_LENGTH + " characters.");
+            return false;
+        }
+        return true;
     }
 
     private void fail(String reason) {

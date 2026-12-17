@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ແອັບນີ້ບໍ່ພ້ອມນຳໃຊ້.</string>
   <string name="provider_unavailable_button_ok">ຕົກລົງ</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">ການຕັ້ງຄ່າເວັບໄຊ</string>
+  <string name="site_settings_shortcut_long_label">ຈັດການການແຈ້ງເຕືອນເວັບໄຊ, ການອະນຸຍາດ ແລະ ອື່ນໆ.</string>
 </resources>

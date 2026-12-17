@@ -56,6 +56,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.internal.DoNotInstrument;
 import org.robolectric.shadows.ShadowPackageManager;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -79,6 +80,7 @@ public class TwaLauncherSessionProviderTest {
         final List<Callback> canceled = new ArrayList<>();
         @Nullable CustomTabsSession syncSession;
         @Nullable RuntimeException syncException;
+        @Nullable RuntimeException cancelException;
 
         @Override
         public void acquireSession(
@@ -104,6 +106,9 @@ public class TwaLauncherSessionProviderTest {
         @Override
         public void cancel(@NonNull Callback callback) {
             canceled.add(callback);
+            if (cancelException != null) {
+                throw cancelException;
+            }
         }
     }
 
@@ -350,6 +355,39 @@ public class TwaLauncherSessionProviderTest {
     }
 
     @Test
+    public void destroy_whenCancelThrows_clearsContextAndDoesNotRetryCancel() throws Exception {
+        installTrustedWebActivityProvider(mShadowPackageManager, TWA_PROVIDER);
+        RecordingTokenStore tokenStore = new RecordingTokenStore(null);
+        FakeSessionProvider provider = new FakeSessionProvider();
+        IllegalStateException expected = new IllegalStateException("cancel boom");
+        provider.cancelException = expected;
+        boolean[] completed = {false};
+
+        TwaLauncher launcher = new TwaLauncher(
+                mContext, null, SESSION_ID, tokenStore, null, provider);
+        launcher.launch(new TrustedWebActivityIntentBuilder(LAUNCH_URI),
+                new CustomTabsCallback(), null, () -> completed[0] = true, (c, b, p, cb) -> {});
+
+        try {
+            launcher.destroy();
+            fail("Expected IllegalStateException");
+        } catch (IllegalStateException thrown) {
+            assertSame(expected, thrown);
+        }
+
+        Field contextField = TwaLauncher.class.getDeclaredField("mContext");
+        contextField.setAccessible(true);
+        assertNull(contextField.get(launcher));
+
+        launcher.destroy();
+        assertEquals(1, provider.canceled.size());
+
+        provider.lastCallback.onSessionCreated(createMockSession(TWA_PROVIDER));
+        assertTrue(tokenStore.calls.isEmpty());
+        assertFalse(completed[0]);
+    }
+
+    @Test
     public void launch_whenAcquireThrowsSynchronously_clearsTokenAndRunsFallback() {
         installTrustedWebActivityProvider(mShadowPackageManager, TWA_PROVIDER);
         Token staleToken = Token.create(TWA_PROVIDER, mContext.getPackageManager());
@@ -450,5 +488,20 @@ public class TwaLauncherSessionProviderTest {
         assertEquals(0, provider.acquireCount);
         assertEquals(1, tokenStore.calls.size());
         assertNull(tokenStore.load());
+    }
+
+    @Test
+    public void launch_withNullSessionId_usesDefaultSessionId() {
+        installTrustedWebActivityProvider(mShadowPackageManager, TWA_PROVIDER);
+        RecordingTokenStore tokenStore = new RecordingTokenStore(null);
+        FakeSessionProvider provider = new FakeSessionProvider();
+
+        TwaLauncher launcher = new TwaLauncher(
+                mContext, null, null, tokenStore, null, provider);
+        launcher.launch(new TrustedWebActivityIntentBuilder(LAUNCH_URI),
+                new CustomTabsCallback(), null, null, (c, b, p, cb) -> {});
+
+        assertEquals(1, provider.acquireCount);
+        assertEquals(96375, provider.lastSessionId);
     }
 }

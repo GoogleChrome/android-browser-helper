@@ -273,8 +273,8 @@ public class TwaLauncher {
 
     /**
      * Creates a {@link TwaLauncher} targeting {@code providerPackage} (or an auto-selected browser
-     * when {@code null}), scoped to {@code sessionId} and storing delegation tokens in
-     * {@code tokenStore}.
+     * when {@code null}), scoped to {@code sessionId} (or a default ID when {@code null}) and
+     * storing delegation tokens in {@code tokenStore}.
      *
      * <p>If {@code expectedToken} is non-null, the launch falls back unless {@code providerPackage}
      * is non-null and matches it. If {@code sessionProvider} is non-null, it owns session creation
@@ -286,7 +286,7 @@ public class TwaLauncher {
                        @Nullable Token expectedToken,
                        @Nullable SessionProvider sessionProvider) {
         mContext = context;
-        mSessionId = sessionId;
+        mSessionId = (sessionId != null) ? sessionId : DEFAULT_SESSION_ID;
         mTokenStore = tokenStore;
         mSessionProvider = sessionProvider;
         if (providerPackage == null) {
@@ -590,12 +590,12 @@ public class TwaLauncher {
             return;
         }
         mDestroyed = true;
-        cancelPendingSessionRequest();
         if (mServiceBound && mServiceConnection != null) {
             mContext.unbindService(mServiceConnection);
             mServiceBound = false;
         }
         mContext = null;
+        cancelPendingSessionRequest();
     }
 
     private void cancelPendingSessionRequest() {

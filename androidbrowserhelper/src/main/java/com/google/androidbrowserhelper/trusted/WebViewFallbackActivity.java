@@ -20,6 +20,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -39,13 +40,24 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.annotation.VisibleForTesting;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.core.view.insets.ColorProtection;
+import androidx.core.view.insets.ProtectionLayout;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -99,34 +111,16 @@ public class WebViewFallbackActivity extends Activity {
             throw new IllegalArgumentException("launchUrl scheme must be 'https'");
         }
 
-        if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        ) {
-            if (getIntent().hasExtra(KEY_NAVIGATION_BAR_COLOR)) {
-                int navigationBarColor = this.getIntent().getIntExtra(KEY_NAVIGATION_BAR_COLOR, 0);
-                getWindow().setNavigationBarColor(navigationBarColor);
-            }
+        WindowCompat.enableEdgeToEdge(getWindow());
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getWindow().setNavigationBarContrastEnforced(false);
         }
 
-        if (getIntent().hasExtra(KEY_STATUS_BAR_COLOR)) {
-            mStatusBarColor = this.getIntent().getIntExtra(KEY_STATUS_BAR_COLOR, 0);
-            if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-            ) {
-                getWindow().setStatusBarColor(mStatusBarColor);
-            }
-        } else {
-            if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-            ) {
-                mStatusBarColor = getWindow().getStatusBarColor();
-            } else {
-                mStatusBarColor = Color.WHITE;
-            }
-        }
+        mStatusBarColor = resolveSystemBarColor(
+                KEY_STATUS_BAR_COLOR, android.R.attr.statusBarColor);
+        int navigationBarColor = resolveSystemBarColor(
+                KEY_NAVIGATION_BAR_COLOR, android.R.attr.navigationBarColor);
 
         if (getIntent().hasExtra(KEY_EXTRA_ORIGINS)) {
             List<String> extraOrigins = getIntent().getStringArrayListExtra(KEY_EXTRA_ORIGINS);
@@ -151,10 +145,46 @@ public class WebViewFallbackActivity extends Activity {
         WebSettings webSettings = mWebView.getSettings();
         setupWebSettings(webSettings);
 
+        int containerBackgroundColor =
+                ColorUtils.compositeColors(navigationBarColor, Color.WHITE);
+        FrameLayout webViewContainer = new FrameLayout(this);
+        // Match opaque nav bar color so gesture-nav bottom insets and landscape cutouts match
+        // nav icon contrast, while staying opaque for translucent-themed apps during IME/cutouts.
+        webViewContainer.setBackgroundColor(containerBackgroundColor);
+        webViewContainer.addView(mWebView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ViewCompat.setOnApplyWindowInsetsListener(webViewContainer, (view, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout()
+                            | WindowInsetsCompat.Type.ime());
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+
+        ProtectionLayout protectionLayout = new ProtectionLayout(this, Arrays.asList(
+                new ColorProtection(WindowInsetsCompat.Side.TOP, mStatusBarColor),
+                new ColorProtection(WindowInsetsCompat.Side.BOTTOM, navigationBarColor),
+                new ColorProtection(WindowInsetsCompat.Side.LEFT, navigationBarColor),
+                new ColorProtection(WindowInsetsCompat.Side.RIGHT, navigationBarColor)));
+        protectionLayout.addView(webViewContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         ViewGroup.LayoutParams layoutParams = new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
 
-        setContentView(mWebView, layoutParams);
+        setContentView(protectionLayout, layoutParams);
+
+        int effectiveStatusBarColor =
+                ColorUtils.compositeColors(mStatusBarColor, containerBackgroundColor);
+        int effectiveNavigationBarColor =
+                ColorUtils.compositeColors(navigationBarColor, containerBackgroundColor);
+        WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        insetsController.setAppearanceLightStatusBars(
+                Utils.shouldUseDarkIconsOnBackground(effectiveStatusBarColor));
+        insetsController.setAppearanceLightNavigationBars(
+                Utils.shouldUseDarkIconsOnBackground(effectiveNavigationBarColor));
         if (savedInstanceState != null) {
             mWebView.restoreState(savedInstanceState);
             return;
@@ -165,6 +195,33 @@ public class WebViewFallbackActivity extends Activity {
         Map<String, String> headers = new HashMap<>();
         headers.put("Referer", "android-app://" + getPackageName() + "/");
         mWebView.loadUrl(mLaunchUrl.toString(), headers);
+    }
+
+    @ColorInt
+    private int resolveSystemBarColor(String extraKey, int themeAttr) {
+        if (getIntent().hasExtra(extraKey)) {
+            return getIntent().getIntExtra(extraKey, Color.WHITE);
+        }
+        TypedArray typedArray = obtainStyledAttributes(new int[]{themeAttr});
+        return extractOpaqueColorOrWhite(typedArray);
+    }
+
+    @ColorInt
+    @VisibleForTesting
+    static int extractOpaqueColorOrWhite(@NonNull TypedArray typedArray) {
+        try {
+            if (typedArray.hasValue(0)) {
+                int color = typedArray.getColor(0, Color.TRANSPARENT);
+                if (Color.alpha(color) == 255) {
+                    return color;
+                }
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Ignore non-color theme values and fall back to opaque white.
+        } finally {
+            typedArray.recycle();
+        }
+        return Color.WHITE;
     }
 
     @Override

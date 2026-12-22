@@ -17,7 +17,9 @@ package com.google.androidbrowserhelper.trusted;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -33,14 +35,29 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
+import android.content.res.TypedArray;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.core.view.insets.ProtectionLayout;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -66,6 +83,8 @@ public class WebViewFallbackActivityTest {
     private static final String KEY_PREFIX =
             "com.google.browser.examples.twawebviewfallback.WebViewFallbackActivity.";
     private static final String KEY_LAUNCH_URI = KEY_PREFIX + "LAUNCH_URL";
+    private static final String KEY_NAVIGATION_BAR_COLOR = KEY_PREFIX + "KEY_NAVIGATION_BAR_COLOR";
+    private static final String KEY_STATUS_BAR_COLOR = KEY_PREFIX + "KEY_STATUS_BAR_COLOR";
     private static final String KEY_EXTRA_ORIGINS = KEY_PREFIX + "KEY_EXTRA_ORIGINS";
 
     public static class TestWebViewFallbackActivity extends WebViewFallbackActivity {
@@ -133,11 +152,44 @@ public class WebViewFallbackActivityTest {
         mShadowPackageManager.addPackage(packageInfo);
     }
 
-    private static WebView getLoadedWebView(WebViewFallbackActivity activity) {
+    // Note: ProtectionLayout (androidx.core 1.17.0) places non-protection content children at
+    // index 0 and appends internal PROTECTION_VIEW children tagged with FrameLayout.LayoutParams
+    // gravity on attach; tests below rely on that layout structure since ProtectionLayout exposes
+    // no public getter for its protections.
+    private static ProtectionLayout getProtectionLayout(WebViewFallbackActivity activity) {
         ViewGroup content = activity.findViewById(android.R.id.content);
         assertNotNull(content);
         assertEquals(1, content.getChildCount());
-        return (WebView) content.getChildAt(0);
+        assertTrue(content.getChildAt(0) instanceof ProtectionLayout);
+        return (ProtectionLayout) content.getChildAt(0);
+    }
+
+    private static FrameLayout getWebViewContainer(WebViewFallbackActivity activity) {
+        ProtectionLayout protectionLayout = getProtectionLayout(activity);
+        assertTrue(protectionLayout.getChildCount() >= 1);
+        assertTrue(protectionLayout.getChildAt(0) instanceof FrameLayout);
+        return (FrameLayout) protectionLayout.getChildAt(0);
+    }
+
+    private static WebView getLoadedWebView(WebViewFallbackActivity activity) {
+        FrameLayout webViewContainer = getWebViewContainer(activity);
+        assertEquals(1, webViewContainer.getChildCount());
+        assertTrue(webViewContainer.getChildAt(0) instanceof WebView);
+        return (WebView) webViewContainer.getChildAt(0);
+    }
+
+    private static int getProtectionColorForGravity(
+            ProtectionLayout protectionLayout, int gravity) {
+        for (int i = 1; i < protectionLayout.getChildCount(); i++) {
+            View child = protectionLayout.getChildAt(i);
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (lp instanceof FrameLayout.LayoutParams
+                    && ((FrameLayout.LayoutParams) lp).gravity == gravity) {
+                assertTrue(child.getBackground() instanceof ColorDrawable);
+                return ((ColorDrawable) child.getBackground()).getColor();
+            }
+        }
+        throw new AssertionError("No protection view found for gravity " + gravity);
     }
 
     @Test
@@ -596,5 +648,325 @@ public class WebViewFallbackActivityTest {
         WebViewClient replacementClient = shadowOf(replacementWebView).getWebViewClient();
         org.junit.Assert.assertSame(controller.get().wrapperClient, replacementClient);
         assertFalse(replacementClient.shouldOverrideUrlLoading(replacementWebView, "myapp://x"));
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.Q})
+    public void onCreate_enablesEdgeToEdgeAndDisablesNavBarContrastEnforced_api29() {
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create();
+
+        WebViewFallbackActivity activity = controller.get();
+        int flags = activity.getWindow().getAttributes().flags;
+        assertTrue((flags & WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) != 0);
+        assertFalse(activity.getWindow().isNavigationBarContrastEnforced());
+        assertEquals(Color.TRANSPARENT, activity.getWindow().getStatusBarColor());
+        assertEquals(Color.TRANSPARENT, activity.getWindow().getNavigationBarColor());
+        assertEquals(WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+                activity.getWindow().getAttributes().layoutInDisplayCutoutMode);
+        int expectedLayoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+        assertEquals(expectedLayoutFlags,
+                activity.getWindow().getDecorView().getSystemUiVisibility() & expectedLayoutFlags);
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.R})
+    public void onCreate_enablesEdgeToEdgeAndDisablesNavBarContrastEnforced_api30() {
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create();
+
+        WebViewFallbackActivity activity = controller.get();
+        int flags = activity.getWindow().getAttributes().flags;
+        assertTrue((flags & WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) != 0);
+        assertFalse(activity.getWindow().isNavigationBarContrastEnforced());
+        assertEquals(Color.TRANSPARENT, activity.getWindow().getStatusBarColor());
+        assertEquals(Color.TRANSPARENT, activity.getWindow().getNavigationBarColor());
+        assertEquals(WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+                activity.getWindow().getAttributes().layoutInDisplayCutoutMode);
+    }
+
+    @Test
+    public void onCreate_appliesColorProtectionsAndContainerBgFromIntentExtras() {
+        int statusColor = Color.rgb(0x12, 0x34, 0x56);
+        int navColor = Color.rgb(0xAB, 0xCD, 0xEF);
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, statusColor)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, navColor);
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        ProtectionLayout protectionLayout = getProtectionLayout(controller.get());
+        assertEquals(5, protectionLayout.getChildCount());
+        assertEquals(statusColor, getProtectionColorForGravity(protectionLayout, Gravity.TOP));
+        assertEquals(navColor, getProtectionColorForGravity(protectionLayout, Gravity.BOTTOM));
+        assertEquals(navColor, getProtectionColorForGravity(protectionLayout, Gravity.LEFT));
+        assertEquals(navColor, getProtectionColorForGravity(protectionLayout, Gravity.RIGHT));
+
+        FrameLayout webViewContainer = getWebViewContainer(controller.get());
+        assertTrue(webViewContainer.getBackground() instanceof ColorDrawable);
+        assertEquals(navColor, ((ColorDrawable) webViewContainer.getBackground()).getColor());
+
+        WebView webView = getLoadedWebView(controller.get());
+        WebViewClient client = shadowOf(webView).getWebViewClient();
+        assertTrue(client.shouldOverrideUrlLoading(webView, "https://www.untrusted.example/page"));
+        Intent started = shadowOf(controller.get()).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(statusColor, started.getIntExtra(CustomTabsIntent.EXTRA_TOOLBAR_COLOR, 0));
+    }
+
+    public static class MaterialLightThemeWebViewFallbackActivity
+            extends TestWebViewFallbackActivity {}
+
+    public static class TranslucentThemeWebViewFallbackActivity
+            extends TestWebViewFallbackActivity {}
+
+    @Test
+    public void onCreate_omittedExtrasUsesOpaqueThemeColors() {
+        PackageInfo packageInfo = mShadowPackageManager.getInternalMutablePackageInfo(
+                mContext.getPackageName());
+        ActivityInfo materialLightInfo = new ActivityInfo();
+        materialLightInfo.packageName = mContext.getPackageName();
+        materialLightInfo.name = MaterialLightThemeWebViewFallbackActivity.class.getName();
+        materialLightInfo.theme = android.R.style.Theme_Material_Light_NoActionBar;
+        packageInfo.activities = new ActivityInfo[]{
+                packageInfo.activities[0],
+                packageInfo.activities[1],
+                materialLightInfo
+        };
+
+        Intent intent = new Intent(mContext, MaterialLightThemeWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<MaterialLightThemeWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(MaterialLightThemeWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        TypedArray expectedStatusTa = controller.get().obtainStyledAttributes(
+                new int[]{android.R.attr.statusBarColor});
+        int expectedStatusColor = expectedStatusTa.getColor(0, Color.TRANSPARENT);
+        expectedStatusTa.recycle();
+        TypedArray expectedNavTa = controller.get().obtainStyledAttributes(
+                new int[]{android.R.attr.navigationBarColor});
+        int expectedNavColor = expectedNavTa.getColor(0, Color.TRANSPARENT);
+        expectedNavTa.recycle();
+        assertEquals(255, Color.alpha(expectedStatusColor));
+        assertEquals(255, Color.alpha(expectedNavColor));
+
+        ProtectionLayout protectionLayout = getProtectionLayout(controller.get());
+        assertEquals(expectedStatusColor,
+                getProtectionColorForGravity(protectionLayout, Gravity.TOP));
+        assertEquals(expectedNavColor,
+                getProtectionColorForGravity(protectionLayout, Gravity.BOTTOM));
+        assertEquals(expectedNavColor,
+                getProtectionColorForGravity(protectionLayout, Gravity.LEFT));
+        assertEquals(expectedNavColor,
+                getProtectionColorForGravity(protectionLayout, Gravity.RIGHT));
+
+        WebView webView = getLoadedWebView(controller.get());
+        WebViewClient client = shadowOf(webView).getWebViewClient();
+        assertTrue(client.shouldOverrideUrlLoading(webView, "https://www.untrusted.example/page"));
+        Intent started = shadowOf(controller.get()).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(expectedStatusColor,
+                started.getIntExtra(CustomTabsIntent.EXTRA_TOOLBAR_COLOR, 0));
+    }
+
+    @Test
+    public void onCreate_translucentWindowTheme_preservesOpaqueBarsAndContainer() {
+        PackageInfo packageInfo = mShadowPackageManager.getInternalMutablePackageInfo(
+                mContext.getPackageName());
+        ActivityInfo translucentInfo = new ActivityInfo();
+        translucentInfo.packageName = mContext.getPackageName();
+        translucentInfo.name = TranslucentThemeWebViewFallbackActivity.class.getName();
+        translucentInfo.theme = android.R.style.Theme_Translucent_NoTitleBar;
+        packageInfo.activities = new ActivityInfo[]{
+                packageInfo.activities[0],
+                packageInfo.activities[1],
+                translucentInfo
+        };
+
+        Intent intent = new Intent(mContext, TranslucentThemeWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<TranslucentThemeWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TranslucentThemeWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        // Theme_Translucent_NoTitleBar inherits opaque @color/black system bar attributes.
+        ProtectionLayout protectionLayout = getProtectionLayout(controller.get());
+        assertEquals(Color.BLACK, getProtectionColorForGravity(protectionLayout, Gravity.TOP));
+        assertEquals(Color.BLACK, getProtectionColorForGravity(protectionLayout, Gravity.BOTTOM));
+        assertEquals(Color.BLACK, getProtectionColorForGravity(protectionLayout, Gravity.LEFT));
+        assertEquals(Color.BLACK, getProtectionColorForGravity(protectionLayout, Gravity.RIGHT));
+
+        FrameLayout webViewContainer = getWebViewContainer(controller.get());
+        assertTrue(webViewContainer.getBackground() instanceof ColorDrawable);
+        assertEquals(Color.BLACK, ((ColorDrawable) webViewContainer.getBackground()).getColor());
+    }
+
+    @Test
+    public void extractOpaqueColorOrWhite_preservesOpaqueAndFallsBackForNonOpaqueOrMissing() {
+        TypedArray opaqueTa = mock(TypedArray.class);
+        int opaqueColor = Color.rgb(0x20, 0x40, 0x60);
+        doReturn(true).when(opaqueTa).hasValue(0);
+        doReturn(opaqueColor).when(opaqueTa).getColor(0, Color.TRANSPARENT);
+        assertEquals(opaqueColor, WebViewFallbackActivity.extractOpaqueColorOrWhite(opaqueTa));
+        verify(opaqueTa).recycle();
+
+        TypedArray translucentTa = mock(TypedArray.class);
+        doReturn(true).when(translucentTa).hasValue(0);
+        doReturn(0x80112233).when(translucentTa).getColor(0, Color.TRANSPARENT);
+        assertEquals(Color.WHITE, WebViewFallbackActivity.extractOpaqueColorOrWhite(translucentTa));
+        verify(translucentTa).recycle();
+
+        TypedArray transparentTa = mock(TypedArray.class);
+        doReturn(true).when(transparentTa).hasValue(0);
+        doReturn(Color.TRANSPARENT).when(transparentTa).getColor(0, Color.TRANSPARENT);
+        assertEquals(Color.WHITE, WebViewFallbackActivity.extractOpaqueColorOrWhite(transparentTa));
+        verify(transparentTa).recycle();
+
+        TypedArray missingTa = mock(TypedArray.class);
+        doReturn(false).when(missingTa).hasValue(0);
+        assertEquals(Color.WHITE, WebViewFallbackActivity.extractOpaqueColorOrWhite(missingTa));
+        verify(missingTa).recycle();
+
+        TypedArray nonColorTa = mock(TypedArray.class);
+        doReturn(true).when(nonColorTa).hasValue(0);
+        org.mockito.Mockito.doThrow(new UnsupportedOperationException("not a color"))
+                .when(nonColorTa).getColor(0, Color.TRANSPARENT);
+        assertEquals(Color.WHITE, WebViewFallbackActivity.extractOpaqueColorOrWhite(nonColorTa));
+        verify(nonColorTa).recycle();
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.R})
+    public void webViewContainer_padsForSystemBarsDisplayCutoutAndImeAndHasOpaqueBackground() {
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        FrameLayout webViewContainer = getWebViewContainer(controller.get());
+        assertTrue(webViewContainer.getBackground() instanceof ColorDrawable);
+        int bgColor = ((ColorDrawable) webViewContainer.getBackground()).getColor();
+        assertEquals(255, Color.alpha(bgColor));
+
+        WindowInsetsCompat insets = new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(10, 24, 12, 48))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(30, 16, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 300))
+                .build();
+
+        ViewCompat.dispatchApplyWindowInsets(webViewContainer, insets);
+
+        assertEquals(30, webViewContainer.getPaddingLeft());
+        assertEquals(24, webViewContainer.getPaddingTop());
+        assertEquals(12, webViewContainer.getPaddingRight());
+        assertEquals(300, webViewContainer.getPaddingBottom());
+
+        // When IME closes, bottom padding reverts to systemBars/displayCutout bottom inset.
+        WindowInsetsCompat imeHiddenInsets = new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(10, 24, 12, 48))
+                .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(30, 16, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build();
+        ViewCompat.dispatchApplyWindowInsets(webViewContainer, imeHiddenInsets);
+        assertEquals(48, webViewContainer.getPaddingBottom());
+    }
+
+    @Test
+    public void onCreate_setsLightAndDarkSystemBarIconAppearanceFromLuminance() {
+        Intent lightStatusDarkNav = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, Color.WHITE)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, Color.BLACK);
+        ActivityController<TestWebViewFallbackActivity> controller1 =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, lightStatusDarkNav);
+        controller1.create();
+        WindowInsetsControllerCompat insetsController1 = WindowCompat.getInsetsController(
+                controller1.get().getWindow(),
+                controller1.get().getWindow().getDecorView());
+        assertTrue(insetsController1.isAppearanceLightStatusBars());
+        assertFalse(insetsController1.isAppearanceLightNavigationBars());
+
+        Intent darkStatusLightNav = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, Color.BLACK)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, Color.WHITE);
+        ActivityController<TestWebViewFallbackActivity> controller2 =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, darkStatusLightNav);
+        controller2.create();
+        WindowInsetsControllerCompat insetsController2 = WindowCompat.getInsetsController(
+                controller2.get().getWindow(),
+                controller2.get().getWindow().getDecorView());
+        assertFalse(insetsController2.isAppearanceLightStatusBars());
+        assertTrue(insetsController2.isAppearanceLightNavigationBars());
+
+        // Transparent intent extras composite over the opaque container background (white),
+        // selecting dark icons rather than treating alpha=0 as black.
+        Intent transparentExtras = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, Color.TRANSPARENT)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, Color.TRANSPARENT);
+        ActivityController<TestWebViewFallbackActivity> controller3 =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, transparentExtras);
+        controller3.create();
+        WindowInsetsControllerCompat insetsController3 = WindowCompat.getInsetsController(
+                controller3.get().getWindow(),
+                controller3.get().getWindow().getDecorView());
+        assertTrue(insetsController3.isAppearanceLightStatusBars());
+        assertTrue(insetsController3.isAppearanceLightNavigationBars());
+    }
+
+    @Test
+    public void onRenderProcessGone_preservesProtectionLayoutAndWebViewContainer() {
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        ProtectionLayout initialProtectionLayout = getProtectionLayout(controller.get());
+        FrameLayout initialContainer = getWebViewContainer(controller.get());
+        WebView initialWebView = getLoadedWebView(controller.get());
+
+        WindowInsetsCompat insets = new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 40, 0, 60))
+                .build();
+        ViewCompat.dispatchApplyWindowInsets(initialContainer, insets);
+        assertEquals(40, initialContainer.getPaddingTop());
+        assertEquals(60, initialContainer.getPaddingBottom());
+
+        WebViewClient client = shadowOf(initialWebView).getWebViewClient();
+        assertNotNull(client);
+        assertTrue(client.onRenderProcessGone(
+                initialWebView, mock(RenderProcessGoneDetail.class)));
+
+        ProtectionLayout afterProtectionLayout = getProtectionLayout(controller.get());
+        FrameLayout afterContainer = getWebViewContainer(controller.get());
+        WebView replacementWebView = getLoadedWebView(controller.get());
+
+        assertSame(initialProtectionLayout, afterProtectionLayout);
+        assertSame(initialContainer, afterContainer);
+        assertNotSame(initialWebView, replacementWebView);
+        assertEquals(40, afterContainer.getPaddingTop());
+        assertEquals(60, afterContainer.getPaddingBottom());
+        assertEquals(1, afterContainer.getChildCount());
     }
 }

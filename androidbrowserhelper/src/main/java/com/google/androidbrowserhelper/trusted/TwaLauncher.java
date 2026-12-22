@@ -458,61 +458,89 @@ public class TwaLauncher {
         };
 
         if (mSessionProvider != null) {
-            if (mProviderPackage == null) {
-                onSessionCreationFailedRunnable.run();
-                return;
-            }
-            cancelPendingSessionRequest();
-            mSession = null;
-            SessionProvider.Callback providerCallback = new SessionProvider.Callback() {
-                @Override
-                public void onSessionCreated(@NonNull CustomTabsSession session) {
-                    if (mDestroyed || mContext == null || mPendingSessionCallback != this) {
-                        return;
-                    }
-                    mPendingSessionCallback = null;
-                    if (session == null) {
-                        onSessionCreationFailedRunnable.run();
-                        return;
-                    }
-                    String sessionPackage =
-                            new CustomTabsIntent.Builder(session).build().intent.getPackage();
-                    if (!mProviderPackage.equals(sessionPackage)) {
-                        Log.w(TAG, "SessionProvider returned a session for " + sessionPackage
-                                + ", expected " + mProviderPackage + ".");
-                        onSessionCreationFailedRunnable.run();
-                        return;
-                    }
-                    mSession = session;
-                    onSessionCreatedRunnable.run();
-                }
+            acquireSessionFromProvider(twaBuilder, customTabsCallback,
+                    onSessionCreatedRunnable, onSessionCreationFailedRunnable);
+        } else {
+            acquireSessionWithServiceConnection(customTabsCallback,
+                    onSessionCreatedRunnable, onSessionCreationFailedRunnable);
+        }
+    }
 
-                @Override
-                public void onSessionCreationFailed() {
-                    if (mDestroyed || mContext == null || mPendingSessionCallback != this) {
-                        return;
-                    }
-                    mPendingSessionCallback = null;
-                    onSessionCreationFailedRunnable.run();
-                }
-            };
-            mPendingSessionCallback = providerCallback;
-            try {
-                mSessionProvider.acquireSession(
-                        mProviderPackage, mSessionId, twaBuilder.getUri(), customTabsCallback,
-                        providerCallback);
-            } catch (RuntimeException e) {
-                if (mPendingSessionCallback == providerCallback) {
-                    mPendingSessionCallback = null;
-                    Log.w(TAG, e);
-                    onSessionCreationFailedRunnable.run();
-                } else {
-                    throw e;
-                }
-            }
+    private void acquireSessionFromProvider(
+            TrustedWebActivityIntentBuilder twaBuilder,
+            @Nullable CustomTabsCallback customTabsCallback,
+            Runnable onSessionCreatedRunnable,
+            Runnable onSessionCreationFailedRunnable) {
+        if (mProviderPackage == null) {
+            onSessionCreationFailedRunnable.run();
             return;
         }
+        cancelPendingSessionRequest();
+        mSession = null;
+        SessionProvider.Callback providerCallback = createSessionProviderCallback(
+                onSessionCreatedRunnable, onSessionCreationFailedRunnable);
+        mPendingSessionCallback = providerCallback;
+        try {
+            mSessionProvider.acquireSession(
+                    mProviderPackage, mSessionId, twaBuilder.getUri(), customTabsCallback,
+                    providerCallback);
+        } catch (RuntimeException e) {
+            if (mPendingSessionCallback == providerCallback) {
+                mPendingSessionCallback = null;
+                Log.w(TAG, e);
+                onSessionCreationFailedRunnable.run();
+            } else {
+                throw e;
+            }
+        }
+    }
 
+    private SessionProvider.Callback createSessionProviderCallback(
+            Runnable onSessionCreatedRunnable, Runnable onSessionCreationFailedRunnable) {
+        return new SessionProvider.Callback() {
+            @Override
+            public void onSessionCreated(@NonNull CustomTabsSession session) {
+                if (!consumePendingCallback()) {
+                    return;
+                }
+                if (session == null) {
+                    onSessionCreationFailedRunnable.run();
+                    return;
+                }
+                String sessionPackage =
+                        new CustomTabsIntent.Builder(session).build().intent.getPackage();
+                if (!mProviderPackage.equals(sessionPackage)) {
+                    Log.w(TAG, "SessionProvider returned a session for " + sessionPackage
+                            + ", expected " + mProviderPackage + ".");
+                    onSessionCreationFailedRunnable.run();
+                    return;
+                }
+                mSession = session;
+                onSessionCreatedRunnable.run();
+            }
+
+            @Override
+            public void onSessionCreationFailed() {
+                if (!consumePendingCallback()) {
+                    return;
+                }
+                onSessionCreationFailedRunnable.run();
+            }
+
+            private boolean consumePendingCallback() {
+                if (mDestroyed || mContext == null || mPendingSessionCallback != this) {
+                    return false;
+                }
+                mPendingSessionCallback = null;
+                return true;
+            }
+        };
+    }
+
+    private void acquireSessionWithServiceConnection(
+            @Nullable CustomTabsCallback customTabsCallback,
+            Runnable onSessionCreatedRunnable,
+            Runnable onSessionCreationFailedRunnable) {
         if (mSession != null) {
             onSessionCreatedRunnable.run();
             return;

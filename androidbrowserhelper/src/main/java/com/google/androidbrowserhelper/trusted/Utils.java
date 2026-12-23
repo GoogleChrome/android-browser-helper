@@ -123,7 +123,7 @@ public class Utils {
      * This criterion matches the one used by Chrome:
      * https://chromium.googlesource.com/chromium/src/+/90ac05ba6cb9ab5d5df75f0cef62c950be3716c3/chrome/android/java/src/org/chromium/chrome/browser/util/ColorUtils.java#215
      */
-    private static boolean shouldUseDarkIconsOnBackground(@ColorInt int backgroundColor) {
+    static boolean shouldUseDarkIconsOnBackground(@ColorInt int backgroundColor) {
         float luminance = 0.2126f * luminanceOfColorComponent(Color.red(backgroundColor))
                 + 0.7152f * luminanceOfColorComponent(Color.green(backgroundColor))
                 + 0.0722f * luminanceOfColorComponent(Color.blue(backgroundColor));

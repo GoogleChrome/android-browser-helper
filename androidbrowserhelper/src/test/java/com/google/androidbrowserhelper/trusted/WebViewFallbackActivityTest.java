@@ -47,6 +47,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -1106,5 +1107,120 @@ public class WebViewFallbackActivityTest {
         assertEquals(40, afterContainer.getPaddingTop());
         assertEquals(60, afterContainer.getPaddingBottom());
         assertEquals(1, afterContainer.getChildCount());
+    }
+
+    @Test
+    public void customViewFullscreen_hidesAndRestoresSystemBarsAndBehavior() {
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, Color.WHITE)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, Color.BLACK);
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        WebViewFallbackActivity activity = controller.get();
+        WebView webView = getLoadedWebView(activity);
+        WebChromeClient chromeClient = shadowOf(webView).getWebChromeClient();
+        assertNotNull(chromeClient);
+
+        WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(
+                activity.getWindow(), activity.getWindow().getDecorView());
+        int initialBehavior = insetsController.getSystemBarsBehavior();
+        assertTrue(insetsController.isAppearanceLightStatusBars());
+        assertFalse(insetsController.isAppearanceLightNavigationBars());
+
+        // Calling onHideCustomView before entering fullscreen is a no-op.
+        chromeClient.onHideCustomView();
+        assertEquals(initialBehavior, insetsController.getSystemBarsBehavior());
+
+        // Enter fullscreen with first custom view.
+        View firstCustomView = new View(activity);
+        chromeClient.onShowCustomView(
+                firstCustomView, mock(WebChromeClient.CustomViewCallback.class));
+
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        assertSame(content, firstCustomView.getParent());
+        assertEquals(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
+                insetsController.getSystemBarsBehavior());
+        int hiddenFlags = View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        assertEquals(hiddenFlags,
+                activity.getWindow().getDecorView().getSystemUiVisibility() & hiddenFlags);
+        assertEquals(0,
+                activity.getWindow().getAttributes().flags
+                        & WindowManager.LayoutParams.FLAG_FULLSCREEN);
+
+        // Replacing an active custom view removes the previous view without clobbering
+        // the saved original system bars behavior.
+        View secondCustomView = new View(activity);
+        chromeClient.onShowCustomView(
+                secondCustomView, mock(WebChromeClient.CustomViewCallback.class));
+        assertNull(firstCustomView.getParent());
+        assertSame(content, secondCustomView.getParent());
+        assertEquals(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
+                insetsController.getSystemBarsBehavior());
+
+        // Exit fullscreen: removes custom view, restores behavior and system bars, and preserves
+        // ProtectionLayout and bar icon contrast.
+        chromeClient.onHideCustomView();
+        assertNull(secondCustomView.getParent());
+        assertEquals(1, content.getChildCount());
+        assertTrue(content.getChildAt(0) instanceof ProtectionLayout);
+        assertEquals(initialBehavior, insetsController.getSystemBarsBehavior());
+        assertEquals(0,
+                activity.getWindow().getDecorView().getSystemUiVisibility() & hiddenFlags);
+        assertTrue(insetsController.isAppearanceLightStatusBars());
+        assertFalse(insetsController.isAppearanceLightNavigationBars());
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.R})
+    public void customViewFullscreen_api30_hidesAndRestoresSystemBars() {
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        WebViewFallbackActivity activity = controller.get();
+        WebView webView = getLoadedWebView(activity);
+        WebChromeClient chromeClient = shadowOf(webView).getWebChromeClient();
+        assertNotNull(chromeClient);
+
+        View decorView = activity.getWindow().getDecorView();
+        WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(activity.getWindow(), decorView);
+        int initialBehavior = insetsController.getSystemBarsBehavior();
+
+        // Seed visible system bar state in Robolectric's ShadowViewRootImpl before entering
+        // fullscreen so the hide() -> false and show() -> true transitions are both observed.
+        insetsController.show(WindowInsetsCompat.Type.systemBars());
+        WindowInsetsCompat initialInsets = ViewCompat.getRootWindowInsets(decorView);
+        assertNotNull(initialInsets);
+        assertTrue(initialInsets.isVisible(WindowInsetsCompat.Type.statusBars()));
+        assertTrue(initialInsets.isVisible(WindowInsetsCompat.Type.navigationBars()));
+
+        View customView = new View(activity);
+        chromeClient.onShowCustomView(
+                customView, mock(WebChromeClient.CustomViewCallback.class));
+        assertSame(activity.findViewById(android.R.id.content), customView.getParent());
+        assertEquals(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
+                insetsController.getSystemBarsBehavior());
+        WindowInsetsCompat hiddenInsets = ViewCompat.getRootWindowInsets(decorView);
+        assertNotNull(hiddenInsets);
+        assertFalse(hiddenInsets.isVisible(WindowInsetsCompat.Type.statusBars()));
+        assertFalse(hiddenInsets.isVisible(WindowInsetsCompat.Type.navigationBars()));
+
+        chromeClient.onHideCustomView();
+        assertNull(customView.getParent());
+        assertEquals(initialBehavior, insetsController.getSystemBarsBehavior());
+        WindowInsetsCompat restoredInsets = ViewCompat.getRootWindowInsets(decorView);
+        assertNotNull(restoredInsets);
+        assertTrue(restoredInsets.isVisible(WindowInsetsCompat.Type.statusBars()));
+        assertTrue(restoredInsets.isVisible(WindowInsetsCompat.Type.navigationBars()));
     }
 }

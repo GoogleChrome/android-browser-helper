@@ -444,6 +444,7 @@ public class WebViewFallbackActivity extends Activity {
         return new WebChromeClient() {
             private View fullScreenView;
             private int originalOrientation;
+            private int originalSystemBarsBehavior;
 
             @Override
             public void onShowCustomView(View paramView, CustomViewCallback paramCustomViewCallback) {
@@ -457,7 +458,13 @@ public class WebViewFallbackActivity extends Activity {
                 // exiting the fullscreen.
                 this.originalOrientation = getRequestedOrientation();
 
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                WindowInsetsControllerCompat insetsController =
+                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                this.originalSystemBarsBehavior = insetsController.getSystemBarsBehavior();
+                insetsController.setSystemBarsBehavior(
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                insetsController.hide(WindowInsetsCompat.Type.systemBars());
+
                 getWindow().addContentView(this.fullScreenView,
                         new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
@@ -470,7 +477,11 @@ public class WebViewFallbackActivity extends Activity {
                     return;
                 }
 
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                WindowInsetsControllerCompat insetsController =
+                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                insetsController.setSystemBarsBehavior(this.originalSystemBarsBehavior);
+                insetsController.show(WindowInsetsCompat.Type.systemBars());
+
                 ((ViewGroup) fullScreenView.getParent()).removeView(fullScreenView);
                 this.fullScreenView = null;
                 setRequestedOrientation(this.originalOrientation);

@@ -116,6 +116,17 @@ public class WebViewFallbackActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             getWindow().setNavigationBarContrastEnforced(false);
         }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            // On API 24-29, WindowInsetsCompat.Type.ime() requires SOFT_INPUT_ADJUST_RESIZE under
+            // edge-to-edge; preserve state bits and explicit manifest adjust modes.
+            int softInputMode = getWindow().getAttributes().softInputMode;
+            if ((softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+                    == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED) {
+                getWindow().setSoftInputMode(
+                        (softInputMode & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+                                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+        }
 
         mStatusBarColor = resolveSystemBarColor(
                 KEY_STATUS_BAR_COLOR, android.R.attr.statusBarColor);
@@ -147,6 +158,12 @@ public class WebViewFallbackActivity extends Activity {
 
         int containerBackgroundColor =
                 ColorUtils.compositeColors(navigationBarColor, Color.WHITE);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                && Utils.shouldUseDarkIconsOnBackground(containerBackgroundColor)) {
+            // Light navigation bar icons (SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) require API 26+;
+            // use a dark background on API 24-25 so white nav buttons remain visible.
+            containerBackgroundColor = Color.BLACK;
+        }
         FrameLayout webViewContainer = new FrameLayout(this);
         // Match opaque nav bar color so gesture-nav bottom insets and landscape cutouts match
         // nav icon contrast, while staying opaque for translucent-themed apps during IME/cutouts.
@@ -164,9 +181,9 @@ public class WebViewFallbackActivity extends Activity {
 
         ProtectionLayout protectionLayout = new ProtectionLayout(this, Arrays.asList(
                 new ColorProtection(WindowInsetsCompat.Side.TOP, mStatusBarColor),
-                new ColorProtection(WindowInsetsCompat.Side.BOTTOM, navigationBarColor),
-                new ColorProtection(WindowInsetsCompat.Side.LEFT, navigationBarColor),
-                new ColorProtection(WindowInsetsCompat.Side.RIGHT, navigationBarColor)));
+                new ColorProtection(WindowInsetsCompat.Side.BOTTOM, containerBackgroundColor),
+                new ColorProtection(WindowInsetsCompat.Side.LEFT, containerBackgroundColor),
+                new ColorProtection(WindowInsetsCompat.Side.RIGHT, containerBackgroundColor)));
         protectionLayout.addView(webViewContainer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -177,14 +194,12 @@ public class WebViewFallbackActivity extends Activity {
 
         int effectiveStatusBarColor =
                 ColorUtils.compositeColors(mStatusBarColor, containerBackgroundColor);
-        int effectiveNavigationBarColor =
-                ColorUtils.compositeColors(navigationBarColor, containerBackgroundColor);
         WindowInsetsControllerCompat insetsController =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         insetsController.setAppearanceLightStatusBars(
                 Utils.shouldUseDarkIconsOnBackground(effectiveStatusBarColor));
         insetsController.setAppearanceLightNavigationBars(
-                Utils.shouldUseDarkIconsOnBackground(effectiveNavigationBarColor));
+                Utils.shouldUseDarkIconsOnBackground(containerBackgroundColor));
         if (savedInstanceState != null) {
             mWebView.restoreState(savedInstanceState);
             return;

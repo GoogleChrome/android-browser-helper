@@ -22,6 +22,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -52,6 +53,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -733,19 +735,24 @@ public class WebViewFallbackActivityTest {
     public static class TranslucentThemeWebViewFallbackActivity
             extends TestWebViewFallbackActivity {}
 
-    @Test
-    public void onCreate_omittedExtrasUsesOpaqueThemeColors() {
+    public static class SoftInputModeWebViewFallbackActivity
+            extends TestWebViewFallbackActivity {}
+
+    private void appendActivityInfo(ActivityInfo activityInfo) {
         PackageInfo packageInfo = mShadowPackageManager.getInternalMutablePackageInfo(
                 mContext.getPackageName());
+        int oldLength = packageInfo.activities.length;
+        packageInfo.activities = Arrays.copyOf(packageInfo.activities, oldLength + 1);
+        packageInfo.activities[oldLength] = activityInfo;
+    }
+
+    @Test
+    public void onCreate_omittedExtrasUsesOpaqueThemeColors() {
         ActivityInfo materialLightInfo = new ActivityInfo();
         materialLightInfo.packageName = mContext.getPackageName();
         materialLightInfo.name = MaterialLightThemeWebViewFallbackActivity.class.getName();
         materialLightInfo.theme = android.R.style.Theme_Material_Light_NoActionBar;
-        packageInfo.activities = new ActivityInfo[]{
-                packageInfo.activities[0],
-                packageInfo.activities[1],
-                materialLightInfo
-        };
+        appendActivityInfo(materialLightInfo);
 
         Intent intent = new Intent(mContext, MaterialLightThemeWebViewFallbackActivity.class)
                 .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
@@ -786,17 +793,11 @@ public class WebViewFallbackActivityTest {
 
     @Test
     public void onCreate_translucentWindowTheme_preservesOpaqueBarsAndContainer() {
-        PackageInfo packageInfo = mShadowPackageManager.getInternalMutablePackageInfo(
-                mContext.getPackageName());
         ActivityInfo translucentInfo = new ActivityInfo();
         translucentInfo.packageName = mContext.getPackageName();
         translucentInfo.name = TranslucentThemeWebViewFallbackActivity.class.getName();
         translucentInfo.theme = android.R.style.Theme_Translucent_NoTitleBar;
-        packageInfo.activities = new ActivityInfo[]{
-                packageInfo.activities[0],
-                packageInfo.activities[1],
-                translucentInfo
-        };
+        appendActivityInfo(translucentInfo);
 
         Intent intent = new Intent(mContext, TranslucentThemeWebViewFallbackActivity.class)
                 .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
@@ -845,10 +846,147 @@ public class WebViewFallbackActivityTest {
 
         TypedArray nonColorTa = mock(TypedArray.class);
         doReturn(true).when(nonColorTa).hasValue(0);
-        org.mockito.Mockito.doThrow(new UnsupportedOperationException("not a color"))
+        doThrow(new UnsupportedOperationException("not a color"))
                 .when(nonColorTa).getColor(0, Color.TRANSPARENT);
         assertEquals(Color.WHITE, WebViewFallbackActivity.extractOpaqueColorOrWhite(nonColorTa));
         verify(nonColorTa).recycle();
+    }
+
+    @Test
+    public void onCreate_semiTransparentNavBarExtra_doesNotDoubleCompositeAndKeepsConsistentIcons() {
+        int semiTransparentNavColor = 0x40000000;
+        int expectedComposited = ColorUtils.compositeColors(semiTransparentNavColor, Color.WHITE);
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, Color.WHITE)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, semiTransparentNavColor);
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create().start().resume().visible();
+
+        ProtectionLayout protectionLayout = getProtectionLayout(controller.get());
+        assertEquals(expectedComposited,
+                getProtectionColorForGravity(protectionLayout, Gravity.BOTTOM));
+        assertEquals(expectedComposited,
+                getProtectionColorForGravity(protectionLayout, Gravity.LEFT));
+        assertEquals(expectedComposited,
+                getProtectionColorForGravity(protectionLayout, Gravity.RIGHT));
+
+        FrameLayout webViewContainer = getWebViewContainer(controller.get());
+        assertTrue(webViewContainer.getBackground() instanceof ColorDrawable);
+        assertEquals(expectedComposited,
+                ((ColorDrawable) webViewContainer.getBackground()).getColor());
+
+        WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(
+                controller.get().getWindow(),
+                controller.get().getWindow().getDecorView());
+        assertTrue(insetsController.isAppearanceLightNavigationBars());
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.Q})
+    public void onCreate_preR_setsAdjustResizeWhenUnspecifiedAndPreservesStateBits() {
+        ActivityInfo activityInfo = new ActivityInfo();
+        activityInfo.packageName = mContext.getPackageName();
+        activityInfo.name = SoftInputModeWebViewFallbackActivity.class.getName();
+        activityInfo.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN;
+        appendActivityInfo(activityInfo);
+
+        Intent intent = new Intent(mContext, SoftInputModeWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<SoftInputModeWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(SoftInputModeWebViewFallbackActivity.class, intent);
+        controller.create();
+
+        int softInputMode = controller.get().getWindow().getAttributes().softInputMode;
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST);
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
+                softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE);
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.Q})
+    public void onCreate_preR_preservesExplicitManifestSoftInputAdjustMode() {
+        ActivityInfo activityInfo = new ActivityInfo();
+        activityInfo.packageName = mContext.getPackageName();
+        activityInfo.name = SoftInputModeWebViewFallbackActivity.class.getName();
+        activityInfo.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+                | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE;
+        appendActivityInfo(activityInfo);
+
+        Intent intent = new Intent(mContext, SoftInputModeWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<SoftInputModeWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(SoftInputModeWebViewFallbackActivity.class, intent);
+        controller.create();
+
+        int softInputMode = controller.get().getWindow().getAttributes().softInputMode;
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN,
+                softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST);
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE,
+                softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE);
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.R})
+    public void onCreate_api30Plus_leavesUnspecifiedSoftInputModeUnchanged() {
+        Intent intent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL));
+
+        ActivityController<TestWebViewFallbackActivity> controller =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, intent);
+        controller.create();
+
+        int softInputMode = controller.get().getWindow().getAttributes().softInputMode;
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED,
+                softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST);
+    }
+
+    @Test
+    @Config(sdk = {Build.VERSION_CODES.N_MR1})
+    public void onCreate_preOreo_guardsLightNavBarWithBlackAndPreservesDarkNavBar() {
+        // Light nav bar color (white) falls back to black on API 24-25 where light nav icons
+        // are unsupported, while keeping light status bar color and dark status icons (API 23+).
+        Intent lightNavIntent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, Color.WHITE)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, Color.WHITE);
+        ActivityController<TestWebViewFallbackActivity> lightController =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, lightNavIntent);
+        lightController.create().start().resume().visible();
+
+        ProtectionLayout lightProtection = getProtectionLayout(lightController.get());
+        assertEquals(Color.WHITE, getProtectionColorForGravity(lightProtection, Gravity.TOP));
+        assertEquals(Color.BLACK, getProtectionColorForGravity(lightProtection, Gravity.BOTTOM));
+        assertEquals(Color.BLACK, getProtectionColorForGravity(lightProtection, Gravity.LEFT));
+        assertEquals(Color.BLACK, getProtectionColorForGravity(lightProtection, Gravity.RIGHT));
+        FrameLayout lightContainer = getWebViewContainer(lightController.get());
+        assertEquals(Color.BLACK, ((ColorDrawable) lightContainer.getBackground()).getColor());
+        WindowInsetsControllerCompat lightInsetsController = WindowCompat.getInsetsController(
+                lightController.get().getWindow(),
+                lightController.get().getWindow().getDecorView());
+        assertTrue(lightInsetsController.isAppearanceLightStatusBars());
+
+        // Already-dark nav bar color is preserved on API 24-25.
+        int darkNavColor = Color.rgb(0x10, 0x20, 0x30);
+        Intent darkNavIntent = new Intent(mContext, TestWebViewFallbackActivity.class)
+                .putExtra(KEY_LAUNCH_URI, Uri.parse(DEFAULT_URL))
+                .putExtra(KEY_STATUS_BAR_COLOR, Color.BLACK)
+                .putExtra(KEY_NAVIGATION_BAR_COLOR, darkNavColor);
+        ActivityController<TestWebViewFallbackActivity> darkController =
+                Robolectric.buildActivity(TestWebViewFallbackActivity.class, darkNavIntent);
+        darkController.create().start().resume().visible();
+
+        ProtectionLayout darkProtection = getProtectionLayout(darkController.get());
+        assertEquals(darkNavColor, getProtectionColorForGravity(darkProtection, Gravity.BOTTOM));
+        assertEquals(darkNavColor, getProtectionColorForGravity(darkProtection, Gravity.LEFT));
+        assertEquals(darkNavColor, getProtectionColorForGravity(darkProtection, Gravity.RIGHT));
+        FrameLayout darkContainer = getWebViewContainer(darkController.get());
+        assertEquals(darkNavColor, ((ColorDrawable) darkContainer.getBackground()).getColor());
     }
 
     @Test

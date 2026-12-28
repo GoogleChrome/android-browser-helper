@@ -27,7 +27,6 @@ android {
     defaultConfig {
         minSdkVersion 24
         compileSdk 36
-        targetSdkVersion 31
         versionCode 3
         versionName VERSION
 
@@ -52,9 +51,14 @@ android {
     }
 
     testOptions {
+        targetSdk = 35
         unitTests {
             includeAndroidResources = true
         }
+    }
+
+    lint {
+        targetSdk = 35
     }
 }
 

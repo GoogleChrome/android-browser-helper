@@ -44,6 +44,14 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
+    testOptions {
+        targetSdk = 35
+    }
+
+    lint {
+        targetSdk = 35
+    }
+
     publishing {
         singleVariant("release") {
             withSourcesJar()

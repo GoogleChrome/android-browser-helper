@@ -47,9 +47,9 @@ import java.util.Set;
  *
  * <p>Unlike {@code adb shell} queries (which execute under the {@code shell} UID and are exempt
  * from Android 11+ package visibility filtering), this test runs inside the test application's own
- * UID. Because {@code androidbrowserhelper} targets {@code targetSdkVersion 31} (i.e. API &gt;= 30),
- * Android package visibility filtering is genuinely active for this APK rather than vacuously
- * disabled.
+ * UID. Because {@code androidbrowserhelper} configures {@code testOptions.targetSdk = 35} (i.e.
+ * API &gt;= 30), Android package visibility filtering is genuinely active for this test APK rather
+ * than vacuously disabled.
  *
  * <p>Note: this is an {@code androidTest} suite and is <b>not</b> run by the baseline
  * {@code testDebugUnitTest} command; execute it on a connected device via

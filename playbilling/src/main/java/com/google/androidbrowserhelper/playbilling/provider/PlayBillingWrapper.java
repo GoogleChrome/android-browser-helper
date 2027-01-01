@@ -27,14 +27,16 @@ import com.android.billingclient.api.BillingFlowParams;
 import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.ConsumeParams;
 import com.android.billingclient.api.ConsumeResponseListener;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.QueryPurchasesParams;
+import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.Purchase;
-import com.android.billingclient.api.PurchaseHistoryResponseListener;
 import com.android.billingclient.api.PurchasesResponseListener;
 import com.android.billingclient.api.PurchasesUpdatedListener;
-import com.android.billingclient.api.SkuDetails;
-import com.android.billingclient.api.SkuDetailsParams;
-import com.android.billingclient.api.SkuDetailsResponseListener;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.QueryProductDetailsResult;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -63,7 +65,9 @@ public class PlayBillingWrapper implements BillingWrapper {
         mClient = BillingClient
                 .newBuilder(context)
                 .setListener(mPurchaseUpdateListener)
-                .enablePendingPurchases()
+                .enablePendingPurchases(PendingPurchasesParams.newBuilder()
+                        .enableOneTimeProducts()
+                        .build())
                 .build();
     }
 
@@ -73,26 +77,37 @@ public class PlayBillingWrapper implements BillingWrapper {
     }
 
     @Override
-    public void querySkuDetails(@BillingClient.SkuType String skuType, List<String> skus,
-            SkuDetailsResponseListener callback) {
-        SkuDetailsParams params = SkuDetailsParams
-                .newBuilder()
-                .setSkusList(skus)
-                .setType(skuType)
+    public void queryProductDetails(@BillingClient.ProductType String productType, List<String> productIds,
+            final BillingWrapper.ProductDetailsResponseListener callback) {
+        List<QueryProductDetailsParams.Product> productList = new ArrayList<>();
+        for (String productId : productIds) {
+            productList.add(
+                QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(productId)
+                    .setProductType(productType)
+                    .build()
+            );
+        }
+        QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
+                .setProductList(productList)
                 .build();
 
-        mClient.querySkuDetailsAsync(params, callback);
+        mClient.queryProductDetailsAsync(params, new com.android.billingclient.api.ProductDetailsResponseListener() {
+            @Override
+            public void onProductDetailsResponse(BillingResult billingResult, QueryProductDetailsResult queryProductDetailsResult) {
+                List<ProductDetails> productDetailsList = queryProductDetailsResult.getProductDetailsList();
+                callback.onProductDetailsResponse(billingResult, productDetailsList != null ? productDetailsList : new ArrayList<>());
+            }
+        });
     }
 
     @Override
-    public void queryPurchases(@BillingClient.SkuType  String skuType,
+    public void queryPurchases(@BillingClient.ProductType String productType,
                                PurchasesResponseListener callback) {
-        mClient.queryPurchasesAsync(skuType, callback);
-    }
-
-    @Override
-    public void queryPurchaseHistory(String skuType, PurchaseHistoryResponseListener callback) {
-        mClient.queryPurchaseHistoryAsync(skuType, callback);
+        QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
+                .setProductType(productType)
+                .build();
+        mClient.queryPurchasesAsync(params, callback);
     }
 
     @Override
@@ -116,11 +131,35 @@ public class PlayBillingWrapper implements BillingWrapper {
     }
 
     @Override
-    public boolean launchPaymentFlow(Activity activity, SkuDetails sku, MethodData methodData) {
+    public boolean launchPaymentFlow(Activity activity, ProductDetails productDetails, MethodData methodData) {
         BillingFlowParams.SubscriptionUpdateParams.Builder subUpdateParamsBuilder =
             BillingFlowParams.SubscriptionUpdateParams.newBuilder();
-        BillingFlowParams.Builder builder = BillingFlowParams.newBuilder();
-        builder.setSkuDetails(sku);
+
+        BillingFlowParams.ProductDetailsParams.Builder productDetailsParamsBuilder =
+            BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(productDetails);
+
+        if (productDetails.getProductType().equals(BillingClient.ProductType.SUBS)) {
+            List<ProductDetails.SubscriptionOfferDetails> offerDetails =
+                productDetails.getSubscriptionOfferDetails();
+            if (offerDetails != null && !offerDetails.isEmpty()) {
+                productDetailsParamsBuilder.setOfferToken(offerDetails.get(0).getOfferToken());
+            }
+        }
+
+        List<BillingFlowParams.ProductDetailsParams> productDetailsParamsList = new ArrayList<>();
+        productDetailsParamsList.add(productDetailsParamsBuilder.build());
+
+        BillingFlowParams.Builder builder = BillingFlowParams.newBuilder()
+            .setProductDetailsParamsList(productDetailsParamsList);
+
+        if (methodData.obfuscatedAccountId != null) {
+            builder.setObfuscatedAccountId(methodData.obfuscatedAccountId);
+        }
+
+        if (methodData.obfuscatedProfileId != null) {
+            builder.setObfuscatedProfileId(methodData.obfuscatedProfileId);
+        }
 
         if (methodData.replacementMode != null) {
             subUpdateParamsBuilder.setSubscriptionReplacementMode(methodData.replacementMode);

@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Приложение недоступно.</string>
   <string name="provider_unavailable_button_ok">ОК</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Настройки сайта</string>
+  <string name="site_settings_shortcut_long_label">Управление уведомлениями, разрешениями и другими настройками сайта</string>
 </resources>

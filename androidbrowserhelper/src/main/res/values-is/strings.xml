@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Þetta forrit er ekki í boði.</string>
   <string name="provider_unavailable_button_ok">Í lagi</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Stillingar vefsvæðis</string>
+  <string name="site_settings_shortcut_long_label">Stjórna tilkynningum, heimildum o.fl. vefsvæðis</string>
 </resources>

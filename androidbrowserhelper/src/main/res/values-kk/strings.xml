@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Бұл қолданба қолжетімді емес.</string>
   <string name="provider_unavailable_button_ok">Жарайды</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Сайт параметрлері</string>
+  <string name="site_settings_shortcut_long_label">Веб-сайт хабарландыруларын, рұқсаттарын және т.б. басқару</string>
 </resources>

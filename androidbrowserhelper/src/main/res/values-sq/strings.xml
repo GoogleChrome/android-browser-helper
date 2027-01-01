@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Ky aplikacion nuk është i disponueshëm.</string>
   <string name="provider_unavailable_button_ok">Në rregull</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Cilësimet e sajtit</string>
+  <string name="site_settings_shortcut_long_label">Menaxho njoftimet, lejet etj. të uebsajtit</string>
 </resources>

@@ -25,7 +25,7 @@ import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingFlowParams.SubscriptionUpdateParams.ReplacementMode;
 import com.android.billingclient.api.BillingResult;
-import com.android.billingclient.api.SkuDetails;
+import com.android.billingclient.api.ProductDetails;
 import com.google.androidbrowserhelper.playbilling.digitalgoods.BillingResultMerger;
 
 import java.util.Collections;
@@ -38,12 +38,20 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
 
     static final String PROXY_PACKAGE_KEY = "PROXY_PACKAGE";
 
+    // Limit enforced by Play Billing.
+    private static final int MAX_OBFUSCATED_ID_LENGTH = 64;
+
     private BillingWrapper mWrapper;
     private MethodData mMethodData;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (savedInstanceState != null) {
+            fail("Activity recreated; not re-running the purchase flow.");
+            return;
+        }
 
         ComponentName component = getCallingActivity();
         if (component == null) {
@@ -60,7 +68,7 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
 
         mMethodData = MethodData.fromIntent(getIntent());
         if (mMethodData == null) {
-            fail("Could not parse SKU.");
+            fail("Could not parse product ID.");
             return;
         }
         if (mMethodData.isPriceChangeConfirmation) {
@@ -83,6 +91,10 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
             return;
         }
 
+        if (!validateObfuscatedIds()) {
+            return;
+        }
+
         mWrapper = BillingWrapperFactory.get(this, this);
         mWrapper.connect(new BillingClientStateListener() {
             @Override
@@ -98,30 +110,39 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
     }
 
     public void onDisconnected() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         fail("BillingClient disconnected.");
     }
 
     public void onConnected() {
-        BillingResultMerger<SkuDetails> merger = new BillingResultMerger<>(this::onSkusQueried);
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        BillingResultMerger<ProductDetails> merger = new BillingResultMerger<>(this::onProductDetailsQueried);
 
         List<String> ids = Collections.singletonList(mMethodData.sku);
-        mWrapper.querySkuDetails(BillingClient.SkuType.INAPP, ids, merger::setInAppResult);
-        mWrapper.querySkuDetails(BillingClient.SkuType.SUBS, ids, merger::setSubsResult);
+        mWrapper.queryProductDetails(BillingClient.ProductType.INAPP, ids, merger::setInAppResult);
+        mWrapper.queryProductDetails(BillingClient.ProductType.SUBS, ids, merger::setSubsResult);
     }
 
-    private void onSkusQueried(BillingResult result, List<SkuDetails> skus) {
-        if (skus == null || skus.isEmpty()) {
-            fail("Play Billing returned did not find SKU.");
+    private void onProductDetailsQueried(BillingResult result, List<ProductDetails> productDetailsList) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (productDetailsList == null || productDetailsList.isEmpty()) {
+            fail("Play Billing did not find product.");
             return;
         }
 
-        SkuDetails sku = skus.get(0);
+        ProductDetails productDetails = productDetailsList.get(0);
 
-        launchPaymentFlow(sku);
+        launchPaymentFlow(productDetails);
     }
 
-    private void launchPaymentFlow(SkuDetails sku) {
-        if (mWrapper.launchPaymentFlow(this, sku, mMethodData))
+    private void launchPaymentFlow(ProductDetails productDetails) {
+        if (mWrapper.launchPaymentFlow(this, productDetails, mMethodData))
             return;
 
         fail("Payment attempt failed (have you already bought the item?).");
@@ -129,11 +150,38 @@ public class PaymentActivity extends Activity implements BillingWrapper.Listener
 
     @Override
     public void onPurchaseFlowComplete(BillingResult result, String purchaseToken) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
         if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
             setResultAndFinish(PaymentResult.paymentSuccess(purchaseToken));
         } else {
             fail("Purchase flow ended with result: " + result);
         }
+    }
+
+    private boolean validateObfuscatedIds() {
+        if (!validateObfuscatedId(mMethodData.obfuscatedAccountId, "obfuscatedAccountId")) {
+            return false;
+        }
+        if (mMethodData.obfuscatedProfileId != null) {
+            if (mMethodData.obfuscatedAccountId == null) {
+                fail("obfuscatedProfileId cannot be set without obfuscatedAccountId.");
+                return false;
+            }
+            if (!validateObfuscatedId(mMethodData.obfuscatedProfileId, "obfuscatedProfileId")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean validateObfuscatedId(@Nullable String id, String fieldName) {
+        if (id != null && id.length() > MAX_OBFUSCATED_ID_LENGTH) {
+            fail(fieldName + " is limited to " + MAX_OBFUSCATED_ID_LENGTH + " characters.");
+            return false;
+        }
+        return true;
     }
 
     private void fail(String reason) {

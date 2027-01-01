@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">ഈ ആപ്പ് ലഭ്യമല്ല.</string>
   <string name="provider_unavailable_button_ok">ശരി</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">സൈറ്റ് ക്രമീകരണം</string>
+  <string name="site_settings_shortcut_long_label">വെബ്സൈറ്റ് അറിയിപ്പുകൾ, അനുമതികൾ മുതലായവ മാനേജ് ചെയ്യുക.</string>
 </resources>

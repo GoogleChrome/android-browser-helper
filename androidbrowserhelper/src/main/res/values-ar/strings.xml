@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">هذا التطبيق غير متوفّر.</string>
   <string name="provider_unavailable_button_ok">حسنًا</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">إعدادات المواقع الإلكترونية</string>
+  <string name="site_settings_shortcut_long_label">إدارة إشعارات المواقع الإلكترونية وأذوناتها وغير ذلك</string>
 </resources>

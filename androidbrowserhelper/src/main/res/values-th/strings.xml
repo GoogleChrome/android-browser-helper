@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">แอปนี้ไม่พร้อมใช้งาน</string>
   <string name="provider_unavailable_button_ok">ตกลง</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">การตั้งค่าเว็บไซต์</string>
+  <string name="site_settings_shortcut_long_label">จัดการการแจ้งเตือน สิทธิ์ และอื่นๆ ของเว็บไซต์</string>
 </resources>

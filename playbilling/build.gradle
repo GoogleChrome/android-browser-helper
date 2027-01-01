@@ -19,16 +19,16 @@ plugins {
     id 'maven-publish'
 }
 
-def VERSION = "1.1.0";
+def VERSION = "1.2.0";
 
 android {
     namespace "com.google.androidbrowserhelper.playbilling"
 
     defaultConfig {
-        minSdkVersion 23
+        minSdkVersion 24
         compileSdk 36
         targetSdkVersion 31
-        versionCode 2
+        versionCode 3
         versionName VERSION
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -66,11 +66,13 @@ dependencies {
 
     testImplementation libs.junit
     testImplementation libs.robolectric
+    testImplementation libs.mockito.core
 
     androidTestImplementation libs.androidx.runner
     androidTestImplementation libs.androidx.rules
     androidTestImplementation libs.androidx.ext.junit
     androidTestImplementation libs.junit
+    androidTestImplementation libs.mockito.core
     debugImplementation project(path: ':androidbrowserhelper')
     releaseImplementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.2.2'
 }

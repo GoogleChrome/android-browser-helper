@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Цей додаток недоступний.</string>
   <string name="provider_unavailable_button_ok">OK</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Налаштування сайтів</string>
+  <string name="site_settings_shortcut_long_label">Керуйте сповіщеннями, дозволами тощо для вебсайтів</string>
 </resources>

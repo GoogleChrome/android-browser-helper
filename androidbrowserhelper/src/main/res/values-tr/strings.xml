@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">Bu uygulama kullanılamıyor.</string>
   <string name="provider_unavailable_button_ok">Tamam</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">Site ayarları</string>
+  <string name="site_settings_shortcut_long_label">Web sitesi bildirimlerini, izinlerini ve diğer ayarları yönetin.</string>
 </resources>

@@ -20,6 +20,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -39,14 +40,27 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.annotation.VisibleForTesting;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.core.view.insets.ColorProtection;
+import androidx.core.view.insets.ProtectionLayout;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class WebViewFallbackActivity extends Activity {
@@ -61,6 +75,7 @@ public class WebViewFallbackActivity extends Activity {
     private Uri mLaunchUrl;
     private int mStatusBarColor;
     private WebView mWebView;
+    private WebViewClient mWebViewClient;
     private List<Uri> mExtraOrigins = new ArrayList<>();
 
     public static Intent createLaunchIntent(
@@ -89,38 +104,34 @@ public class WebViewFallbackActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         this.mLaunchUrl = this.getIntent().getParcelableExtra(KEY_LAUNCH_URI);
-        if (!"https".equals(this.mLaunchUrl.getScheme())) {
+        if (this.mLaunchUrl != null) {
+            this.mLaunchUrl = Uri.parse(this.mLaunchUrl.toString());
+        }
+        if (this.mLaunchUrl == null || !"https".equalsIgnoreCase(this.mLaunchUrl.getScheme())) {
             throw new IllegalArgumentException("launchUrl scheme must be 'https'");
         }
 
-        if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        ) {
-            if (getIntent().hasExtra(KEY_NAVIGATION_BAR_COLOR)) {
-                int navigationBarColor = this.getIntent().getIntExtra(KEY_NAVIGATION_BAR_COLOR, 0);
-                getWindow().setNavigationBarColor(navigationBarColor);
+        WindowCompat.enableEdgeToEdge(getWindow());
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            // On API 24-29, WindowInsetsCompat.Type.ime() requires SOFT_INPUT_ADJUST_RESIZE under
+            // edge-to-edge; preserve state bits and explicit manifest adjust modes.
+            int softInputMode = getWindow().getAttributes().softInputMode;
+            if ((softInputMode & WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+                    == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED) {
+                getWindow().setSoftInputMode(
+                        (softInputMode & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+                                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
         }
 
-        if (getIntent().hasExtra(KEY_STATUS_BAR_COLOR)) {
-            mStatusBarColor = this.getIntent().getIntExtra(KEY_STATUS_BAR_COLOR, 0);
-            if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-            ) {
-                getWindow().setStatusBarColor(mStatusBarColor);
-            }
-        } else {
-            if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-            ) {
-                mStatusBarColor = getWindow().getStatusBarColor();
-            } else {
-                mStatusBarColor = Color.WHITE;
-            }
-        }
+        mStatusBarColor = resolveSystemBarColor(
+                KEY_STATUS_BAR_COLOR, android.R.attr.statusBarColor);
+        int navigationBarColor = resolveSystemBarColor(
+                KEY_NAVIGATION_BAR_COLOR, android.R.attr.navigationBarColor);
 
         if (getIntent().hasExtra(KEY_EXTRA_ORIGINS)) {
             List<String> extraOrigins = getIntent().getStringArrayListExtra(KEY_EXTRA_ORIGINS);
@@ -138,16 +149,57 @@ public class WebViewFallbackActivity extends Activity {
         }
 
         mWebView = new WebView(this);
-        mWebView.setWebViewClient(createWebViewClient());
+        mWebViewClient = createWebViewClient();
+        mWebView.setWebViewClient(mWebViewClient);
         mWebView.setWebChromeClient(createWebViewChromeClient());
 
         WebSettings webSettings = mWebView.getSettings();
         setupWebSettings(webSettings);
 
+        int containerBackgroundColor =
+                ColorUtils.compositeColors(navigationBarColor, Color.WHITE);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                && Utils.shouldUseDarkIconsOnBackground(containerBackgroundColor)) {
+            // Light navigation bar icons (SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) require API 26+;
+            // use a dark background on API 24-25 so white nav buttons remain visible.
+            containerBackgroundColor = Color.BLACK;
+        }
+        FrameLayout webViewContainer = new FrameLayout(this);
+        // Match opaque nav bar color so gesture-nav bottom insets and landscape cutouts match
+        // nav icon contrast, while staying opaque for translucent-themed apps during IME/cutouts.
+        webViewContainer.setBackgroundColor(containerBackgroundColor);
+        webViewContainer.addView(mWebView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ViewCompat.setOnApplyWindowInsetsListener(webViewContainer, (view, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout()
+                            | WindowInsetsCompat.Type.ime());
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+
+        ProtectionLayout protectionLayout = new ProtectionLayout(this, Arrays.asList(
+                new ColorProtection(WindowInsetsCompat.Side.TOP, mStatusBarColor),
+                new ColorProtection(WindowInsetsCompat.Side.BOTTOM, containerBackgroundColor),
+                new ColorProtection(WindowInsetsCompat.Side.LEFT, containerBackgroundColor),
+                new ColorProtection(WindowInsetsCompat.Side.RIGHT, containerBackgroundColor)));
+        protectionLayout.addView(webViewContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         ViewGroup.LayoutParams layoutParams = new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
 
-        setContentView(mWebView, layoutParams);
+        setContentView(protectionLayout, layoutParams);
+
+        int effectiveStatusBarColor =
+                ColorUtils.compositeColors(mStatusBarColor, containerBackgroundColor);
+        WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        insetsController.setAppearanceLightStatusBars(
+                Utils.shouldUseDarkIconsOnBackground(effectiveStatusBarColor));
+        insetsController.setAppearanceLightNavigationBars(
+                Utils.shouldUseDarkIconsOnBackground(containerBackgroundColor));
         if (savedInstanceState != null) {
             mWebView.restoreState(savedInstanceState);
             return;
@@ -158,6 +210,33 @@ public class WebViewFallbackActivity extends Activity {
         Map<String, String> headers = new HashMap<>();
         headers.put("Referer", "android-app://" + getPackageName() + "/");
         mWebView.loadUrl(mLaunchUrl.toString(), headers);
+    }
+
+    @ColorInt
+    private int resolveSystemBarColor(String extraKey, int themeAttr) {
+        if (getIntent().hasExtra(extraKey)) {
+            return getIntent().getIntExtra(extraKey, Color.WHITE);
+        }
+        TypedArray typedArray = obtainStyledAttributes(new int[]{themeAttr});
+        return extractOpaqueColorOrWhite(typedArray);
+    }
+
+    @ColorInt
+    @VisibleForTesting
+    static int extractOpaqueColorOrWhite(@NonNull TypedArray typedArray) {
+        try {
+            if (typedArray.hasValue(0)) {
+                int color = typedArray.getColor(0, Color.TRANSPARENT);
+                if (Color.alpha(color) == 255) {
+                    return color;
+                }
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Ignore non-color theme values and fall back to opaque white.
+        } finally {
+            typedArray.recycle();
+        }
+        return Color.WHITE;
     }
 
     @Override
@@ -198,101 +277,174 @@ public class WebViewFallbackActivity extends Activity {
         super.onConfigurationChanged(newConfig);
     }
 
-    private WebViewClient createWebViewClient() {
-        return new WebViewClient() {
-            @Override
-            public boolean onRenderProcessGone(
-                    WebView view, RenderProcessGoneDetail detail) {
-                ViewGroup vg = (ViewGroup) view.getParent();
+    protected WebViewClient createWebViewClient() {
+        return new FallbackWebViewClient();
+    }
 
-                // Remove crashed WebView from the hierarchy
-                // and ensure it is destroyed.
-                vg.removeView(view);
-                view.destroy();
+    protected class FallbackWebViewClient extends WebViewClient {
+        @Override
+        public boolean onRenderProcessGone(
+                WebView view, RenderProcessGoneDetail detail) {
+            ViewGroup vg = (ViewGroup) view.getParent();
 
-                // Create a new instance, and ensure it also
-                // handles crashes - in this case, re-using
-                // the current WebViewClient
-                mWebView = new WebView(view.getContext());
-                mWebView.setWebViewClient(this);
-                WebSettings webSettings = mWebView.getSettings();
-                setupWebSettings(webSettings);
-                vg.addView(mWebView);
+            // Remove crashed WebView from the hierarchy
+            // and ensure it is destroyed.
+            vg.removeView(view);
+            view.destroy();
 
-                // With the crash recovered, decide what to do next.
-                // We are sending a toast and loading the origin
-                // URL, in this example.
-                Toast.makeText(view.getContext(), "Recovering from crash",
-                        Toast.LENGTH_LONG).show();
-                mWebView.loadUrl(mLaunchUrl.toString());
+            // Create a new instance, and ensure it also
+            // handles crashes - in this case, re-using
+            // the current WebViewClient
+            mWebView = new WebView(view.getContext());
+            mWebView.setWebViewClient(mWebViewClient != null ? mWebViewClient : this);
+            WebSettings webSettings = mWebView.getSettings();
+            WebViewFallbackActivity.this.setupWebSettings(webSettings);
+            vg.addView(mWebView);
+
+            // With the crash recovered, decide what to do next.
+            // We are sending a toast and loading the origin
+            // URL, in this example.
+            Toast.makeText(view.getContext(), "Recovering from crash",
+                    Toast.LENGTH_LONG).show();
+            mWebView.loadUrl(mLaunchUrl.toString());
+            return true;
+        }
+
+        protected boolean shouldOverrideUrlLoading(@NonNull Uri url, boolean isMainFrame) {
+            if (url == null) {
+                Log.w(TAG, "Blocked navigation to null URL in WebViewFallbackActivity");
+                return true;
+            }
+            String scheme = url.getScheme();
+            if (scheme == null) {
+                Log.w(TAG, "Blocked navigation to URL with null scheme in "
+                        + "WebViewFallbackActivity: " + url);
+                return true;
+            }
+            String normalizedScheme = scheme.toLowerCase(Locale.ROOT);
+
+            // URIs with the `data` scheme are handled in the WebView.
+            // The "Demo" item in https://jakearchibald.github.io/svgomg/ is one example of this
+            // usage
+            if ("data".equals(normalizedScheme)) {
+                return false;
+            }
+
+            if ("about".equals(normalizedScheme)) {
+                String ssp = url.getSchemeSpecificPart();
+                if ("blank".equals(ssp) || "srcdoc".equals(ssp)) {
+                    return false;
+                }
+                Log.w(TAG, "Blocked navigation to disallowed about: URI in "
+                        + "WebViewFallbackActivity: " + url);
                 return true;
             }
 
-            private boolean shouldOverrideUrlLoading(Uri navigationUrl) {
-                Uri launchUrl = WebViewFallbackActivity.this.mLaunchUrl;
-                // If the user is navigation to a different origin, use CCT to handle the navigation
-                //
-                // URIs with the `data` scheme are handled in the WebView.
-                // The "Demo" item in https://jakearchibald.github.io/svgomg/ is one example of this
-                // usage
-                if (!"data".equals(navigationUrl.getScheme()) &&
-                        !uriOriginsMatch(navigationUrl, launchUrl) &&
-                        !matchExtraOrigins(navigationUrl)) {
-                    // A Custom Tab is an ACTION_VIEW Intent with special extras that cause the
-                    // handler for that Intent to change its behaviour. This Intent should be
-                    // able to trigger both browsers or platform-specific apps that handle those
-                    // Intents.
-                    // However, some URLs, like the data:// schema must be handled by the
-                    // WebView itself. If an URL can't be handled by any app we allow the WebView
-                    // to try to handle it.
-                    try {
-                        CustomTabsIntent intent = new CustomTabsIntent.Builder()
-                                .setToolbarColor(mStatusBarColor)
-                                .build();
-                        intent.launchUrl(WebViewFallbackActivity.this, navigationUrl);
-                        return true;
-                    } catch (ActivityNotFoundException ex) {
-                        Log.e(TAG, String.format(
-                                "ActivityNotFoundException while launching '%s'", navigationUrl));
-                        return false;
-                    }
+            if ("blob".equals(normalizedScheme)) {
+                String ssp = url.getSchemeSpecificPart();
+                Uri inner = ssp != null ? Uri.parse(ssp) : null;
+                if (inner != null && isTrustedOrigin(inner)) {
+                    return false;
                 }
+                Log.w(TAG, "Blocked navigation to untrusted blob: URI in "
+                        + "WebViewFallbackActivity: " + url);
+                return true;
+            }
 
+            // Trusted https origins stay inside the WebView.
+            if (isTrustedOrigin(url)) {
                 return false;
             }
 
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return this.shouldOverrideUrlLoading(Uri.parse(url));
-            }
-
-            @RequiresApi(api = Build.VERSION_CODES.LOLLIPOP)
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return this.shouldOverrideUrlLoading(request.getUrl());
-            }
-
-            private boolean matchExtraOrigins(Uri navigationUri) {
-                for (Uri uri : mExtraOrigins) {
-                    if (uriOriginsMatch(uri, navigationUri)) {
-                        return true;
-                    }
+            // Untrusted http/https navigations are handed to an external Custom Tab from the
+            // main frame only.
+            if ("https".equals(normalizedScheme) || "http".equals(normalizedScheme)) {
+                if (!isMainFrame) {
+                    return true;
                 }
+                try {
+                    CustomTabsIntent intent = new CustomTabsIntent.Builder()
+                            .setToolbarColor(mStatusBarColor)
+                            .build();
+                    intent.launchUrl(WebViewFallbackActivity.this, url);
+                } catch (ActivityNotFoundException | SecurityException ex) {
+                    Log.e(TAG, String.format(
+                            "Failed to launch external browser for '%s'", url), ex);
+                }
+                return true;
+            }
+
+            if ("file".equals(normalizedScheme)
+                    || "content".equals(normalizedScheme)
+                    || "javascript".equals(normalizedScheme)
+                    || "intent".equals(normalizedScheme)) {
+                Log.w(TAG, "Blocked navigation to disallowed scheme in WebViewFallbackActivity: "
+                        + scheme);
+                return true;
+            }
+
+            if (!isMainFrame) {
+                return true;
+            }
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, url);
+                i.addCategory(Intent.CATEGORY_BROWSABLE);
+                startActivity(i);
+            } catch (ActivityNotFoundException | SecurityException ex) {
+                Log.e(TAG, String.format(
+                        "Failed to launch external activity for '%s'", url), ex);
+            }
+            return true;
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, String url) {
+            if (url == null) {
+                return true;
+            }
+            return this.shouldOverrideUrlLoading(Uri.parse(url), true);
+        }
+
+        @RequiresApi(api = Build.VERSION_CODES.LOLLIPOP)
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (request == null || request.getUrl() == null) {
+                return true;
+            }
+            return this.shouldOverrideUrlLoading(request.getUrl(), request.isForMainFrame());
+        }
+
+        protected boolean isTrustedOrigin(@Nullable Uri uri) {
+            if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) {
                 return false;
             }
+            return uriOriginsMatch(uri, WebViewFallbackActivity.this.mLaunchUrl)
+                    || matchExtraOrigins(uri);
+        }
 
-            private boolean uriOriginsMatch(Uri uriA, Uri uriB) {
-                return uriA.getScheme().equalsIgnoreCase(uriB.getScheme()) &&
-                        uriA.getHost().equalsIgnoreCase(uriB.getHost()) &&
-                        uriA.getPort() == uriB.getPort();
+        private boolean matchExtraOrigins(Uri navigationUri) {
+            for (Uri uri : mExtraOrigins) {
+                if (uriOriginsMatch(uri, navigationUri)) {
+                    return true;
+                }
             }
-        };
+            return false;
+        }
+
+        private boolean uriOriginsMatch(Uri uriA, Uri uriB) {
+            if (uriA == null || uriB == null
+                    || uriA.getHost() == null || uriB.getHost() == null) {
+                return false;
+            }
+            return Utils.isSameOrigin(uriA, uriB);
+        }
     }
 
     private WebChromeClient createWebViewChromeClient() {
         return new WebChromeClient() {
             private View fullScreenView;
             private int originalOrientation;
+            private int originalSystemBarsBehavior;
 
             @Override
             public void onShowCustomView(View paramView, CustomViewCallback paramCustomViewCallback) {
@@ -306,7 +458,13 @@ public class WebViewFallbackActivity extends Activity {
                 // exiting the fullscreen.
                 this.originalOrientation = getRequestedOrientation();
 
-                getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                WindowInsetsControllerCompat insetsController =
+                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                this.originalSystemBarsBehavior = insetsController.getSystemBarsBehavior();
+                insetsController.setSystemBarsBehavior(
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                insetsController.hide(WindowInsetsCompat.Type.systemBars());
+
                 getWindow().addContentView(this.fullScreenView,
                         new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
@@ -319,7 +477,11 @@ public class WebViewFallbackActivity extends Activity {
                     return;
                 }
 
-                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                WindowInsetsControllerCompat insetsController =
+                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                insetsController.setSystemBarsBehavior(this.originalSystemBarsBehavior);
+                insetsController.show(WindowInsetsCompat.Type.systemBars());
+
                 ((ViewGroup) fullScreenView.getParent()).removeView(fullScreenView);
                 this.fullScreenView = null;
                 setRequestedOrientation(this.originalOrientation);
@@ -328,11 +490,16 @@ public class WebViewFallbackActivity extends Activity {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private static void setupWebSettings(WebSettings webSettings) {
+    @SuppressWarnings("deprecation")
+    protected void setupWebSettings(@NonNull WebSettings webSettings) {
         // Those settings are disabled by default.
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
         webSettings.setDatabaseEnabled(true);
+        webSettings.setAllowFileAccess(false);
+        webSettings.setAllowContentAccess(false);
+        webSettings.setAllowFileAccessFromFileURLs(false);
+        webSettings.setAllowUniversalAccessFromFileURLs(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             webSettings.setMediaPlaybackRequiresUserGesture(false);
         }

@@ -9,4 +9,6 @@
   <string name="provider_unavailable_fallback_message">یہ ایپ دستیاب نہیں ہے۔</string>
   <string name="provider_unavailable_button_ok">ٹھیک ہے</string>
   <string name="provider_unavailable_default_browser">Chrome</string>
+  <string name="site_settings_shortcut_short_label">سائٹ کی ترتیبات</string>
+  <string name="site_settings_shortcut_long_label">ویب سائٹ کی اطلاعات اور اجازتوں وغیرہ کا نظم کریں۔</string>
 </resources>
